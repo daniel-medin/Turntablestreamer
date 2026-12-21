@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "turntablestreamer"
+version = "0.1.0"
+description = "Local vinyl streaming for Raspberry Pi"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "pydantic>=2.10,<3",
+    "soco==0.32.5",
+    "uvicorn>=0.34,<1",
+    "websockets>=14,<17",
+]
+
+[project.optional-dependencies]
+test = ["httpx>=0.28,<1", "pytest>=8,<10"]
+
+[project.scripts]
+turntablestreamer = "turntablestreamer.__main__:main"
+
+[tool.setuptools]
+packages = ["turntablestreamer"]
+
+[tool.setuptools.package-data]
+turntablestreamer = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

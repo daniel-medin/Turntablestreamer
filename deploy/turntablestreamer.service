@@ -1,0 +1,24 @@
+[Unit]
+Description=Turntablestreamer audio capture and control
+Wants=turntablestreamer-icecast.service
+After=network.target turntablestreamer-icecast.service
+
+[Service]
+Type=simple
+User=turntablestreamer
+Group=turntablestreamer
+SupplementaryGroups=audio
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/turntablestreamer/current/venv/bin/turntablestreamer --settings /var/lib/turntablestreamer/settings.json --icecast-port 18000 --icecast-password-file /etc/turntablestreamer/source-password
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+KillMode=mixed
+StateDirectory=turntablestreamer
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

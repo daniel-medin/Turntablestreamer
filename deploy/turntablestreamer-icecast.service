@@ -1,0 +1,19 @@
+[Unit]
+Description=Turntablestreamer local Icecast server
+After=network.target
+
+[Service]
+Type=simple
+User=turntablestreamer
+Group=turntablestreamer
+ExecStart=/usr/bin/icecast2 -c /etc/turntablestreamer/icecast.xml
+Restart=always
+RestartSec=3
+LogsDirectory=turntablestreamer
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,38 @@
+<icecast>
+    <location>Local network</location>
+    <admin>localhost</admin>
+    <hostname>turntablestreamer.local</hostname>
+    <limits>
+        <clients>32</clients>
+        <sources>1</sources>
+        <queue-size>131072</queue-size>
+        <burst-size>16384</burst-size>
+        <source-timeout>6</source-timeout>
+    </limits>
+    <authentication>
+        <source-password>@SOURCE@</source-password>
+        <relay-password>@RELAY@</relay-password>
+        <admin-user>admin</admin-user>
+        <admin-password>@ADMIN@</admin-password>
+    </authentication>
+    <listen-socket>
+        <port>18000</port>
+        <bind-address>127.0.0.1</bind-address>
+    </listen-socket>
+    <mount type="normal">
+        <mount-name>/vinyl.mp3</mount-name>
+        <public>0</public>
+        <max-listeners>24</max-listeners>
+    </mount>
+    <fileserve>0</fileserve>
+    <paths>
+        <logdir>/var/log/turntablestreamer</logdir>
+        <webroot>/usr/share/icecast2/web</webroot>
+        <adminroot>/usr/share/icecast2/admin</adminroot>
+    </paths>
+    <logging>
+        <accesslog>-</accesslog>
+        <errorlog>-</errorlog>
+        <loglevel>3</loglevel>
+    </logging>
+</icecast>
