@@ -335,6 +335,7 @@ function paint() {
       notes[note] || (status.desired ? (status.stream_ready ? "Väntar på högtalare" : "Väntar på ljudström") :
         settings.selected.length ? "Redo för Sonos" : "Välj ett Sonos-rum");
   }
+  if (status.player_off && playingTV) stopAudio();
   paintAudio();
   drawRooms();
   drawVolumes();
@@ -380,7 +381,7 @@ async function change(path, method, data) {
 function paintAudio() {
   const button = byId("tv-play");
   button.textContent = playingTV ? "Stoppa TV-ljud" : "Spela på TV";
-  button.disabled = !playingTV && !state?.status.stream_ready;
+  button.disabled = !playingTV && (!state?.status.stream_ready || state.status.player_off);
 }
 
 function stopAudio() {

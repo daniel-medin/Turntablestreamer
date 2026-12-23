@@ -89,6 +89,7 @@
           <label>Aktiveringstid (s) <input name="activation_seconds" type="number" min="0.1" max="20" step="any" required></label>
           <label>Hysteres (dB) <input name="hysteresis_db" type="number" min="1" max="15" step="any" required></label>
           <label>Tystnad före stopp (s) <input name="silence_seconds" type="number" min="3" max="3600" step="any" required></label>
+          <p class="field-note">Under −50 dBFS i båda kanalerna i 30 sekunder stoppas även manuellt startad uppspelning.</p>
           <label class="check"><input name="allow_interrupt" type="checkbox"> Får avbryta pågående Sonos-uppspelning</label>
           <label class="check" id="airplay-automatic" hidden><input name="airplay_enabled" type="checkbox"> Starta AirPlay automatiskt även om annat ljud kan avbrytas</label>
         </fieldset>

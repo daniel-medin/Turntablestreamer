@@ -56,8 +56,22 @@ class SignalDetector:
         self.present = False
         self._above = 0.0
         self._below = 0.0
+        self._quiet = 0.0
+        self.player_off = False
+
+    def restart_off_timer(self) -> None:
+        if self.player_off:
+            self.player_off = False
+            self._quiet = 0.0
 
     def update(self, level: float, seconds: float, settings: AutomaticSettings, *, hold: bool = False) -> bool:
+        # A continuous low input overrides both manual play and runout reminders.
+        self._quiet = self._quiet + seconds if level < -50 else 0
+        self.player_off = self._quiet >= 30 - 1e-9
+        if self.player_off:
+            self.present = False
+            self._above = self._below = 0.0
+            return False
         if self.present:
             release = settings.threshold_db - settings.hysteresis_db
             self._below = self._below + seconds if level < release else 0
@@ -65,7 +79,7 @@ class SignalDetector:
                 self.present = False
                 self._above = 0
         else:
-            self._above = self._above + seconds if level >= settings.threshold_db else 0
+            self._above = self._above + seconds if level >= max(-50, settings.threshold_db) else 0
             if self._above >= settings.activation_seconds:
                 self.present = True
                 self._below = 0

@@ -32,6 +32,8 @@ class AudioEngine:
         self.vinyl_eq = VinylEQ()
         self.end_alert = True
         self.alert = None
+        self.on_alert: Callable[[], bool] | None = None
+        self.on_player_off: Callable[[], None] | None = None
         self.automatic = AutomaticSettings()
         self.capturing = False
         self.ready = False
@@ -84,8 +86,19 @@ class AudioEngine:
             "input_error": self.error,
             "meters": [asdict(channel) for channel in self.meter.channels],
             "next_beep_seconds": self.alert.next_beep if self.alert else None,
+            "player_off": self.detector.player_off,
             "device": self.audio.device,
         }
+
+    def _observe(self, level: float) -> None:
+        was_off = self.detector.player_off
+        self.detector.update(level, BLOCK_SECONDS, self.automatic,
+                             hold=bool(self.alert and self.alert.pending))
+        if self.detector.player_off and not was_off:
+            if self.alert:
+                self.alert.reset()
+            if self.on_player_off:
+                self.on_player_off()
 
     async def _run(self) -> None:
         from .tone import EndAlert, ToneControl
@@ -121,9 +134,9 @@ class AudioEngine:
                     channels = self.meter.update(block, time.monotonic())
                     level = max(channel.rms for channel in channels)
                     block = tone.process(block, self.vinyl_eq)
-                    block = self.alert.process(block, level, self.end_alert)
-                    self.detector.update(level, frames / self.audio.sample_rate, self.automatic,
-                                         hold=self.alert.pending)
+                    self._observe(level)
+                    block = self.alert.process(block, level, self.end_alert and not self.detector.player_off,
+                                               self.on_alert)
                     for queue in queues:
                         if queue.full():
                             queue.get_nowait()
@@ -164,6 +177,5 @@ class AudioEngine:
                 )
             else:
                 self.meter.update(bytes(4), now)
-            self.detector.update(max(channel.rms for channel in self.meter.channels),
-                                 BLOCK_SECONDS, self.automatic)
+            self._observe(max(channel.rms for channel in self.meter.channels))
             await asyncio.sleep(BLOCK_SECONDS)

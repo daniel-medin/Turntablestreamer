@@ -34,7 +34,7 @@ Technics turntable ── RCA ──► Behringer UFO202 ── USB ──► Ra
 
 The Pi captures 16-bit stereo at 48 kHz by default. FFmpeg encodes a 320 kbps MP3 stream and Icecast serves it locally. One Sonos speaker receives the stream and synchronizes its group. Buffering adds a delay between the stylus and the speakers. TV speakers and AirPlay receivers have separate playback clocks.
 
-- **Automatic playback** starts on sustained input and stops after 90 seconds of silence by default. Short gaps between tracks keep the group playing.
+- **Automatic playback** starts on sustained input. Both manual and automatic playback stop after 30 continuous seconds below −50 dBFS on both channels. The adjustable silence timer (90 seconds by default) handles less quiet gaps.
 - **Room controls** let you adjust volume or mute individual speakers. Select a standalone room during playback to add it temporarily to the playing group.
 - **Audio controls** include stereo meters, clipping indicators, a five-band parametric EQ in the browser and four live tone controls on the TV.
 - **Local operation** keeps audio on the LAN. Installation and updates need internet access for package downloads.
@@ -119,7 +119,7 @@ python tizen/build.py --server http://turntablestreamer.local --credential-file 
 cd ~/turntablestreamer-private/build
 sdb devices
 stage=$(mktemp -d)
-python -m zipfile -e Turntablestreamer-1.5.0.wgt "$stage"
+python -m zipfile -e Turntablestreamer-1.5.1.wgt "$stage"
 tizen package -t wgt -s YOUR_CERTIFICATE_PROFILE -- "$stage"
 tizen install -t YOUR_TV_TARGET -n Turntablestreamer.wgt -- "$stage"
 ```
@@ -150,7 +150,9 @@ To resume vinyl manually, choose **Starta i alla valda rum**. This replaces the 
 
 The Pi learns the level of the music and looks for a quieter groove. It ignores brief pops and checks for noise repeating once per turn at 33⅓ or 45 rpm. After a minute of likely runout, you hear **three short beeps every 30 seconds** through the vinyl stream. Both dashboards show the countdown. Automatic playback stays active during reminders.
 
-Play the next side, lift the stylus, stop streaming or switch off the alert to silence it. The detector infers a lifted stylus from about eight seconds near the idle input level. Audio alone cannot reliably distinguish a silent groove from a lifted stylus. Unusually quiet passages, loud or irregular runouts and high background hum can also affect detection.
+On compatible Sonos speakers the Pi sends the three notes as a separate [audio clip](https://docs.sonos.com/reference/audioclip-loadaudioclip-playerid). Each playing room gets its current volume plus 10 steps, capped at 100. Muted and zero-volume rooms are skipped. The music volume stays unchanged. If no speaker accepts the clip, the regular stream carries the notes at their original level.
+
+Play the next side, stop streaming or switch off the alert to silence it. If both raw inputs stay below −50 dBFS for 30 consecutive seconds, playback and reminders stop, even during manual playback. A pop reaching that threshold resets this timer. A very quiet groove may therefore stop playback before the first reminder. The Pi keeps monitoring the input and serving the live URL for the next side. External players that open this URL directly manage their own connections.
 
 ## Audio settings
 

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -114,6 +114,12 @@ def create_app(appliance: Appliance, maintenance: Path | None = None) -> FastAPI
     @app.get("/")
     async def index():
         return FileResponse(STATIC / "index.html")
+
+    @app.api_route("/end-alert.wav", methods=["GET", "HEAD"])
+    async def end_alert_wav():
+        if appliance.audio.alert is None:
+            raise HTTPException(404)
+        return Response(appliance.audio.alert.wav(), media_type="audio/wav")
 
     @app.get("/api/state")
     async def state():

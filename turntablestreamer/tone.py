@@ -1,7 +1,10 @@
 """Live stereo tone controls between the raw meter and the output queues."""
 
+import io
 import math
+import wave
 from collections import deque
+from typing import Callable
 
 import numpy as np
 from scipy.signal import sosfilt
@@ -23,11 +26,24 @@ class EndAlert:
         self.cue = np.rint(np.concatenate((note, gap, note, gap, note))).astype(np.int32)
         self.reset()
 
+    def wav(self) -> bytes:
+        """Serve the same three notes as a standalone Sonos notification."""
+        data = io.BytesIO()
+        with wave.open(data, "wb") as stream:
+            stream.setparams((1, 2, self.rate, 0, "NONE", "not compressed"))
+            stream.writeframes(self.cue.astype("<i2").tobytes())
+        return data.getvalue()
+
     def reset(self):
         self.levels = deque(maxlen=8 * 20)  # 8 seconds of 50 ms RMS readings
         self.music = deque(maxlen=20)       # one median per second of music
         self.frames = self.elapsed = self.candidate = 0
         self.offset = len(self.cue)
+        self.fallback = False
+
+    def mix_fallback(self) -> None:
+        self.fallback = True
+        self.offset = 0
 
     @property
     def pending(self) -> bool:
@@ -57,10 +73,6 @@ class EndAlert:
 
     def _observe_second(self) -> None:
         readings = list(self.levels)
-        # Near the measured idle floor, allow an isolated stylus lift click.
-        if len(readings) == self.levels.maxlen and sum(db > -66 for db in readings) <= 2:
-            self.reset()
-            return
         window = sorted(readings[-20:])
         median = window[10]
         drop = 0.0
@@ -85,7 +97,8 @@ class EndAlert:
         if median >= -48 and self.candidate in (0, 7):
             self.music.append(median)
 
-    def process(self, block: bytes, level: float, enabled: bool) -> bytes:
+    def process(self, block: bytes, level: float, enabled: bool,
+                notify: Callable[[], bool] | None = None) -> bytes:
         frames = len(block) // 4
         if not enabled:
             if self.levels:
@@ -95,6 +108,10 @@ class EndAlert:
         self.frames += frames
         # Start each reminder on the block following the full interval.
         start = self.offset
+        if start == 0 and not self.fallback and notify and notify():
+            # A separate Sonos clip already contains all three notes.
+            start = len(self.cue)
+        self.fallback = False
         self.offset = min(len(self.cue), start + frames)
         if self.frames >= self.rate:
             self.frames -= self.rate

@@ -33,6 +33,22 @@ def test_activation_rejects_transients_and_track_gaps():
     assert not detector.update(-70, 0.5, settings)
 
 
+def test_off_requires_continuous_low_input_and_overrides_alert_hold():
+    detector = SignalDetector()
+    settings = AutomaticSettings(silence_seconds=180)
+    assert detector.update(-20, 2, settings)
+    assert detector.update(-70, 29.99, settings, hold=True)
+    assert detector.update(-50, 0.05, settings, hold=True)
+    for _ in range(599):
+        assert detector.update(-50.01, 0.05, settings, hold=True)
+    assert not detector.update(-50.01, 0.05, settings, hold=True)
+    assert detector.player_off
+    assert not detector.update(-10, 0.05, settings)
+    assert not detector.update(-75, 0.05, settings)
+    assert detector.update(-24, 2, settings)
+    assert not detector.player_off
+
+
 def test_settings_persist_and_capture_keeps_native_stereo(tmp_path):
     store = SettingsStore(tmp_path / "settings.json")
     assert store.load() == Settings()

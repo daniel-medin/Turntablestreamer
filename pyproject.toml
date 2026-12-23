@@ -15,6 +15,7 @@ dependencies = [
     "fastapi>=0.115,<1",
     "pydantic>=2.10,<3",
     "soco==0.32.5",
+    "sonos-websocket==0.2.0",
     "numpy>=1.25,<3",
     "scipy>=1.15,<2",
     "uvicorn>=0.34,<1",

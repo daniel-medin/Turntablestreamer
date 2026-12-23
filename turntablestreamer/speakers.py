@@ -1,9 +1,13 @@
+import asyncio
 import logging
 import socket
 from dataclasses import dataclass, replace
+from urllib.parse import urljoin
 from typing import Protocol
 
 import soco
+from sonos_websocket import SonosWebsocket
+from sonos_websocket.exception import SonosWebsocketError
 from requests import RequestException
 from soco.exceptions import SoCoException
 
@@ -55,6 +59,8 @@ class SpeakerOutput(Protocol):
     def start(self, room_id: str, uri: str) -> None: ...
     def stop(self, room_id: str, uri: str) -> None: ...
     def adjust(self, room_id: str, volume: int | None, mute: bool | None) -> Room: ...
+    def alert_targets(self, coordinator: str, uri: str) -> list[Room]: ...
+    async def play_alert(self, room: Room) -> bool: ...
     def group(self, room_id: str, coordinator_id: str | None, *, expected_coordinator: str | None = None) -> None: ...
 
 
@@ -128,6 +134,34 @@ class Sonos:
         if stream_key(current) == stream_key(uri):
             player.stop()
 
+    def alert_targets(self, coordinator: str, uri: str) -> list[Room]:
+        current = self.transport(coordinator)
+        if current.state != "PLAYING" or stream_key(current.uri) != stream_key(uri):
+            return []
+        targets = []
+        for uid in current.members:
+            if uid not in self.rooms:
+                continue
+            player = self._player(uid)
+            room = replace(self.rooms[uid], volume=player.volume, muted=player.mute)
+            if room.coordinator == coordinator and room.volume and not room.muted:
+                targets.append(room)
+        return targets
+
+    async def play_alert(self, room: Room) -> bool:
+        # The clip has its own volume. Never change the speaker's music level.
+        client = SonosWebsocket(room.address, player_id=room.id, timeout=2)
+        try:
+            url = urljoin(self._stream_url(room.address), "/end-alert.wav")
+            async with asyncio.timeout(3):
+                header, _ = await client.play_clip(url, volume=min(room.volume + 10, 100))
+            return bool(header.get("success"))
+        except (SonosWebsocketError, OSError, ValueError, TimeoutError) as exc:
+            LOG.warning("Sonos clip failed (%s)", type(exc).__name__)
+            return False
+        finally:
+            await client.close()
+
     def adjust(self, room_id: str, volume: int | None, mute: bool | None) -> Room:
         player = self._player(room_id)
         if volume is not None:
@@ -187,6 +221,12 @@ class SimulatedSonos:
     def stop(self, room_id: str, uri: str) -> None:
         if self.playing.get(room_id) == uri:
             self.playing.pop(room_id)
+
+    def alert_targets(self, coordinator: str, uri: str) -> list[Room]:
+        return []
+
+    async def play_alert(self, room: Room) -> bool:
+        return False
 
     def adjust(self, room_id: str, volume: int | None, mute: bool | None) -> Room:
         room = self._room(room_id)

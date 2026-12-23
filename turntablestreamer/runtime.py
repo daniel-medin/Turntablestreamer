@@ -49,6 +49,40 @@ class Appliance:
         self.closing = False
         self.logs = RecentLogs()
         self.background: asyncio.Task | None = None
+        self.alert_task: asyncio.Task | None = None
+        self.audio.on_alert = self._schedule_alert
+        self.audio.on_player_off = self._player_off
+
+    def _player_off(self) -> None:
+        self.manual = self.resume_requested = False
+        self.wake.set()
+
+    def _schedule_alert(self) -> bool:
+        if self.closing or not self.playback.active or not self.desired():
+            return False
+        if not self.alert_task or self.alert_task.done():
+            self.alert_task = asyncio.create_task(self._notify_sonos())
+        return True
+
+    async def _notify_sonos(self) -> None:
+        alert = self.audio.alert
+        try:
+            async with self.lock:
+                targets = []
+                for uid in self.playback.active.copy():
+                    if uri := self.playback.owned.get(uid):
+                        targets.extend(await asyncio.to_thread(self.output.alert_targets, uid, uri))
+                if self.closing or not self.desired() or not alert or not alert.pending:
+                    return
+                results = await asyncio.gather(*(self.output.play_alert(room) for room in targets),
+                                               return_exceptions=True)
+                if any(sent is True for sent in results):
+                    return
+        except OUTPUT_ERRORS as exc:
+            LOG.warning("Cannot check Sonos alert targets (%s)", type(exc).__name__)
+        # Older speakers may lack audioClip support. Mix the original cue once.
+        if alert and alert.pending and self.desired() and not self.closing:
+            alert.mix_fallback()
 
     async def open(self) -> None:
         logging.getLogger("turntablestreamer").addHandler(self.logs)
@@ -60,6 +94,8 @@ class Appliance:
         self.closing = True
         self.wake.set()
         try:
+            if self.alert_task:
+                await self.alert_task
             if self.background is not None:
                 await self.background
             await asyncio.to_thread(self.playback.reconcile, self.rooms, (),
@@ -157,6 +193,7 @@ class Appliance:
         self.resume_requested = start
         self.auto_hold = not start
         if start:
+            self.audio.detector.restart_off_timer()
             self.playback.new_session()
         elif self.audio.alert:
             self.audio.alert.reset()

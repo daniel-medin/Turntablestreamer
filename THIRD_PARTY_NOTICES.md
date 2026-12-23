@@ -11,6 +11,7 @@ Daniel Medin releases the original project code under the [MIT License](LICENSE)
 | [FastAPI](https://pypi.org/project/fastapi/) | HTTP and WebSocket application | MIT |
 | [Pydantic](https://pypi.org/project/pydantic/) | Settings and request validation | MIT |
 | [SoCo](https://pypi.org/project/soco/0.32.5/) | Local Sonos discovery and control | MIT |
+| [sonos-websocket](https://pypi.org/project/sonos-websocket/0.2.0/) | Local Sonos audio clips | MIT |
 | [NumPy](https://numpy.org/doc/stable/license.html) | Stereo sample processing | BSD-3-Clause and separately licensed components |
 | [SciPy](https://scipy.org/) | Digital filters | BSD-3-Clause and separately licensed components |
 | [Uvicorn](https://pypi.org/project/uvicorn/) | ASGI server | BSD-3-Clause |

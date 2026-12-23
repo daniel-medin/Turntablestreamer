@@ -53,7 +53,7 @@ def test_repeating_noisy_groove_with_small_level_drop(rpm):
     assert starts == [60 * 20, 90 * 20]
 
 
-@pytest.mark.parametrize("event", ["lift", "music", "disable"])
+@pytest.mark.parametrize("event", ["music", "disable"])
 def test_alert_stops_and_does_not_restart_from_a_single_click(event):
     alert = EndAlert(48000)
     block = bytes(2400 * 4)
@@ -63,10 +63,10 @@ def test_alert_stops_and_does_not_restart_from_a_single_click(event):
         alert.process(block, -55, True)
     assert alert.next_beep == 29
     for _ in range(200):
-        alert.process(block, -72 if event == "lift" else -22, event != "disable")
+        alert.process(block, -22, event != "disable")
     assert alert.next_beep is None
     for i in range(2000):
-        level = -18 if i == 800 else -71 if event == "lift" else -24
+        level = -18 if i == 800 else -24
         assert alert.process(block, level, True) is block
 
 
@@ -84,10 +84,11 @@ def test_automatic_stop_waits_for_repeated_reminders_then_releases_on_lift():
     detector = SignalDetector()
     alert = EndAlert(48000)
     block = bytes(2400 * 4)
-    for i in range(3100):
-        level = -20 if i < 80 else -55 if i < 2900 else -72
+    for i in range(3500):
+        level = -20 if i < 80 else -48 if i < 2900 else -72
         alert.process(block, level, True)
         detector.update(level, 0.05, settings, hold=alert.pending)
         if 80 <= i < 2900:
             assert detector.present
     assert not detector.present
+    assert detector.player_off
