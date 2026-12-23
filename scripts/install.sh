@@ -63,14 +63,6 @@ printf '%s\n' "$lan" > "$configuration/lan-cidr"
 if [[ ! -e $configuration/original-hostname ]]; then
     hostnamectl --static > "$configuration/original-hostname"
 fi
-if [[ ! -f $configuration/htpasswd ]]; then
-    credentials=$(mktemp "$configuration/.htpasswd.XXXXXX")
-    trap 'rm -f -- "$credentials"' EXIT
-    htpasswd -cB "$credentials" admin
-    install -o root -g www-data -m 0640 "$credentials" "$configuration/htpasswd"
-    rm -f -- "$credentials"
-    trap - EXIT
-fi
 if [[ ! -f $configuration/tv-htpasswd ]]; then
     install -o root -g www-data -m 0640 /dev/null "$configuration/tv-htpasswd"
 fi
@@ -144,7 +136,7 @@ systemctl restart turntablestreamer-icecast turntablestreamer avahi-daemon
 systemctl reload nginx
 for attempt in {1..20}; do
     if curl -fsS --noproxy '*' --max-time 2 http://127.0.0.1:8080/api/state >/dev/null 2>&1; then
-        echo "Open http://turntablestreamer.local on $lan and sign in as admin."
+        echo "Open http://turntablestreamer.local from $lan."
         exit 0
     fi
     sleep 1
