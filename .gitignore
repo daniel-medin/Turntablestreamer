@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 Thumbs.db
 .DS_Store
 .venv/
@@ -7,3 +9,40 @@ __pycache__/
 *.egg-info/
 build/
 settings.local.json
+
+# Local configuration, credentials and private keys
+*.local.env
+*.local.json
+*.local.md
+*.htpasswd
+tv-htpasswd
+source-password
+*password*.txt
+credentials/
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+
+# Tizen build output includes the device-specific TV credential
+*.wgt
+*.tpk
+*.wgt.zip
+tv-build/
+certificates/
+profiles.xml
+author-signature.xml
+signature[0-9]*.xml
+tizen/server.js
+tizen/.buildResult/
+tizen/.settings/
+tizen/.project
+dist/

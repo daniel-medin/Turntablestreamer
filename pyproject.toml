@@ -1,11 +1,15 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "turntablestreamer"
 version = "0.1.0"
 description = "Local vinyl streaming for Raspberry Pi"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{name = "Daniel Medin"}]
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115,<1",
@@ -16,6 +20,10 @@ dependencies = [
     "uvicorn>=0.34,<1",
     "websockets>=14,<17",
 ]
+
+[project.urls]
+Repository = "https://github.com/daniel-medin/Turntablestreamer"
+Issues = "https://github.com/daniel-medin/Turntablestreamer/issues"
 
 [project.optional-dependencies]
 test = ["httpx>=0.28,<1", "pytest>=8,<10"]
