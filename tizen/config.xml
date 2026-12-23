@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://turntablestreamer.local/tizen"
+        version="1.0.4" width="1920" height="1080" viewmodes="maximized">
+  <tizen:application id="TtableVin1.Player" package="TtableVin1" required_version="6.0"/>
+  <content src="index.html"/>
+  <icon src="vinyl-logo.png"/>
+  <name>Turntablestreamer</name>
+  <feature name="http://tizen.org/feature/screen.size.all"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:profile name="tv-samsung"/>
+  <tizen:setting pointing-device-support="disable" screen-orientation="landscape"/>
+</widget>

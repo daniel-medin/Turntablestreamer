@@ -1,9 +1,11 @@
 import argparse
 import logging
+import os
 from pathlib import Path
 
 import uvicorn
 
+from .airplay import OwnTone
 from .audio import AudioEngine
 from .config import SettingsStore
 from .runtime import Appliance
@@ -20,6 +22,8 @@ def main() -> None:
     parser.add_argument("--icecast-port", type=int, default=8000)
     parser.add_argument("--icecast-password-file", type=Path)
     parser.add_argument("--lan-port", type=int, default=80, help="HTTP port Sonos should use")
+    parser.add_argument("--airplay-fifo", type=Path, default=os.environ.get("TTS_AIRPLAY_FIFO"))
+    parser.add_argument("--owntone-port", type=int, default=os.environ.get("TTS_OWNTONE_PORT", "3689"))
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 
@@ -38,8 +42,11 @@ def main() -> None:
             parser.error("Icecast source password is empty")
         icecast = Icecast(args.icecast_port, password)
         output = Sonos(args.lan_port)
-    appliance = Appliance(SettingsStore(args.settings), AudioEngine(icecast, args.simulate), output)
-    uvicorn.run(create_app(appliance), host="127.0.0.1", port=args.port,
+    airplay = OwnTone(args.airplay_fifo, args.owntone_port) if args.airplay_fifo and not args.simulate else None
+    audio = AudioEngine(icecast, args.simulate, airplay.offer if airplay else None)
+    appliance = Appliance(SettingsStore(args.settings), audio, output, airplay)
+    actions = Path("/var/lib/turntablestreamer") if not args.simulate and os.environ.get("TTS_SYSTEM_ACTIONS") == "1" else None
+    uvicorn.run(create_app(appliance, actions), host="127.0.0.1", port=args.port,
                 ws_max_size=4096, ws_max_queue=4, access_log=False)
 
 

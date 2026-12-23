@@ -4,6 +4,7 @@ import time
 from collections import deque
 from dataclasses import asdict
 
+from .airplay import API_ERRORS, OwnTone
 from .audio import AudioEngine
 from .config import Settings, SettingsStore
 from .playback import Playback
@@ -30,11 +31,13 @@ class RecentLogs(logging.Handler):
 
 
 class Appliance:
-    def __init__(self, store: SettingsStore, audio: AudioEngine, output: SpeakerOutput):
+    def __init__(self, store: SettingsStore, audio: AudioEngine, output: SpeakerOutput,
+                 airplay: OwnTone | None = None):
         self.store = store
         self.settings = store.load()
         self.audio = audio
         self.output = output
+        self.airplay = airplay
         self.playback = Playback(output)
         self.rooms: dict[str, Room] = {}
         self.manual = False
@@ -61,6 +64,8 @@ class Appliance:
             await asyncio.to_thread(self.playback.reconcile, self.rooms, (),
                                     desired=False, ready=False, interrupt=False)
         finally:
+            if self.airplay:
+                await self.airplay.close()
             await self.audio.close()
             logging.getLogger("turntablestreamer").removeHandler(self.logs)
 
@@ -69,7 +74,7 @@ class Appliance:
         if new_settings != self.settings:
             await asyncio.to_thread(self.store.save, new_settings)
             self.settings = new_settings
-            if not new_settings.selected:
+            if not self.has_destinations():
                 self.manual = self.resume_requested = False
             await self.audio.configure(new_settings.audio, new_settings.automatic)
             self.wake.set()
@@ -90,6 +95,8 @@ class Appliance:
                         LOG.warning("Speaker discovery failed (%s)", type(exc).__name__)
                         # Reconciliation can still update reachable cached rooms on the next pass.
                         self.rooms = {}
+                    if self.airplay:
+                        await self.airplay.discover()
                     next_discovery = time.monotonic() + 20
                 try:
                     await self.reconcile()
@@ -102,7 +109,13 @@ class Appliance:
 
     def desired(self) -> bool:
         automatic = self.settings.automatic.enabled and self.audio.detector.present and not self.auto_hold
-        return bool(self.settings.selected) and (self.manual or automatic)
+        automatic_target = self.settings.selected or (
+            self.airplay and self.settings.selected_airplay and self.settings.automatic.airplay_enabled
+        )
+        return bool((self.manual and self.has_destinations()) or (automatic and automatic_target))
+
+    def has_destinations(self) -> bool:
+        return bool(self.settings.selected or (self.airplay and self.settings.selected_airplay))
 
     async def reconcile(self) -> None:
         if self.audio.capturing and not self.audio.detector.present:
@@ -116,6 +129,14 @@ class Appliance:
             desired=desired, ready=self.audio.ready,
             interrupt=self.manual or self.settings.automatic.allow_interrupt, resume=resume,
         )
+        if self.airplay:
+            airplay_allowed = self.manual or self.settings.automatic.airplay_enabled
+            targets = self.settings.selected_airplay if desired and airplay_allowed and self.audio.capturing else ()
+            try:
+                await self.airplay.configure(targets, self.settings.audio)
+            except API_ERRORS as exc:
+                self.airplay.online = False
+                LOG.warning("Could not select AirPlay outputs (%s)", type(exc).__name__)
 
     def request_playback(self, start: bool) -> None:
         self.manual = start
@@ -136,6 +157,7 @@ class Appliance:
             "manual": self.manual,
             "auto_hold": self.auto_hold,
             "active": active,
+            "airplay_feeding": bool(self.airplay and self.airplay.feeding),
             "notes": self.playback.notes.copy(),
         }
 
@@ -144,4 +166,7 @@ class Appliance:
             "status": self.status(),
             "settings": self.settings.model_dump(mode="json"),
             "speakers": sorted((asdict(room) for room in self.rooms.values()), key=lambda room: room["name"]),
+            "airplay": None if self.airplay is None else {
+                "online": self.airplay.online, "outputs": self.airplay.outputs,
+            },
         }

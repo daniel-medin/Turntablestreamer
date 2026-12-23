@@ -11,6 +11,16 @@ if [[ $# -gt 1 || (${1:-} != "" && ${1:-} != "--purge") ]]; then
 fi
 
 configuration=/etc/turntablestreamer
+if [[ -f /etc/systemd/system/owntone.service.d/turntablestreamer.conf ]]; then
+    systemctl disable --now owntone
+    rm -f -- /etc/systemd/system/owntone.service.d/turntablestreamer.conf
+    /usr/sbin/nft destroy table inet turntablestreamer_owntone
+fi
+if [[ -f /etc/systemd/system/turntablestreamer-system.path ]]; then
+    systemctl disable --now turntablestreamer-system.path
+    rm -f -- /etc/systemd/system/turntablestreamer-system.path /etc/systemd/system/turntablestreamer-system.service
+    rm -f -- /usr/local/libexec/turntablestreamer-system
+fi
 for service in turntablestreamer turntablestreamer-icecast; do
     if [[ -f /etc/systemd/system/$service.service ]]; then
         systemctl disable --now "$service"

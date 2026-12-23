@@ -1,10 +1,15 @@
 import asyncio
+import json
 import logging
+import os
+import re
 import socket
+import subprocess
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
@@ -14,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.websockets import WebSocketState
 
 from .config import AudioSettings, AutomaticSettings, SettingsModel, SpeakerId
+from .airplay import API_ERRORS
 from .runtime import Appliance
 from .speakers import OUTPUT_ERRORS, SpeakerError
 
@@ -43,6 +49,20 @@ class GroupCommand(SettingsModel):
     coordinator: SpeakerId | None
 
 
+class AirPlayControl(SettingsModel):
+    volume: Annotated[int, Field(ge=0, le=100)] | None = None
+    pin: Annotated[str, Field(pattern=r"^[0-9]{4,8}$")] | None = None
+
+
+class Maintenance(SettingsModel):
+    action: Literal["restart", "reboot", "shutdown"]
+    confirmed: Literal[True]
+
+
+class WifiConnection(SettingsModel):
+    profile: UUID
+
+
 def same_origin(origin: str, host: str, scheme: str) -> bool:
     try:
         parsed = urlsplit(origin)
@@ -57,7 +77,7 @@ def same_origin(origin: str, host: str, scheme: str) -> bool:
         return False
 
 
-def create_app(appliance: Appliance) -> FastAPI:
+def create_app(appliance: Appliance, maintenance: Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app):
         await appliance.open()
@@ -97,11 +117,46 @@ def create_app(appliance: Appliance) -> FastAPI:
 
     @app.get("/api/diagnostics")
     async def diagnostics():
+        network = []
+        profiles = []
+        if not appliance.audio.simulated:
+            network, profiles = await asyncio.gather(
+                asyncio.to_thread(network_status), asyncio.to_thread(wifi_profiles),
+            )
         return {
             "hostname": socket.gethostname(),
+            "network": network,
+            "wifi_profiles": profiles,
+            "maintenance": maintenance is not None,
             "stream_path": None if appliance.audio.simulated else "/vinyl.mp3",
             "logs": appliance.logs.snapshot(),
         }
+
+    @app.post("/api/system", status_code=202)
+    async def system_action(body: Maintenance):
+        return await queue_system_request(body.action)
+
+    @app.post("/api/network/wifi", status_code=202)
+    async def activate_wifi(body: WifiConnection):
+        if maintenance is None:
+            raise HTTPException(404)
+        profiles = await asyncio.to_thread(wifi_profiles)
+        if not any(profile["id"] == str(body.profile) for profile in profiles):
+            raise HTTPException(404, "Wi-Fi profile unavailable")
+        await queue_system_request(f"wifi-{body.profile}")
+        return {"requested": str(body.profile)}
+
+    async def queue_system_request(action: str):
+        if maintenance is None:
+            raise HTTPException(404)
+        try:
+            await asyncio.to_thread(request_maintenance, maintenance, action)
+        except FileExistsError as exc:
+            raise HTTPException(409, "A maintenance request is already pending") from exc
+        except OSError as exc:
+            LOG.warning("Could not request system maintenance (%s)", type(exc).__name__)
+            raise HTTPException(503, "System maintenance unavailable") from exc
+        return {"requested": action}
 
     @app.put("/api/settings")
     async def settings(body: AudioConfiguration):
@@ -119,10 +174,28 @@ def create_app(appliance: Appliance) -> FastAPI:
         async with appliance.lock:
             return await appliance.update(selected=tuple(dict.fromkeys(body.selected)))
 
+    @app.put("/api/airplay/destinations")
+    async def airplay_destinations(body: Destinations):
+        if appliance.airplay is None:
+            raise HTTPException(404)
+        async with appliance.lock:
+            return await appliance.update(selected_airplay=tuple(dict.fromkeys(body.selected)))
+
+    @app.patch("/api/airplay/{output_id}")
+    async def airplay_control(output_id: SpeakerId, body: AirPlayControl):
+        if appliance.airplay is None:
+            raise HTTPException(404)
+        async with appliance.lock:
+            try:
+                await appliance.airplay.control(output_id, body.model_dump(exclude_none=True))
+            except API_ERRORS as exc:
+                raise HTTPException(503, "OwnTone could not update that AirPlay destination") from exc
+        return {"ok": True}
+
     @app.post("/api/playback", status_code=202)
     async def playback(body: PlaybackCommand):
         async with appliance.lock:
-            if body.start and not appliance.settings.selected:
+            if body.start and not appliance.has_destinations():
                 raise HTTPException(409, "Select at least one speaker")
             appliance.request_playback(body.start)
         return {"requested": body.start}
@@ -187,3 +260,43 @@ def output_failure(exc: Exception) -> HTTPException:
         return HTTPException(409, str(exc))
     LOG.warning("Speaker control failed (%s)", type(exc).__name__)
     return HTTPException(503, "Speaker did not respond")
+
+
+def network_status() -> list[dict]:
+    try:
+        result = subprocess.run(["ip", "-j", "address", "show", "scope", "global"],
+                                capture_output=True, check=True, timeout=1)
+        interfaces = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    links = []
+    for interface in interfaces:
+        addresses = [info["local"] for info in interface.get("addr_info", []) if "local" in info]
+        if addresses:
+            links.append({"interface": interface["ifname"], "addresses": addresses})
+    return links
+
+
+def wifi_profiles() -> list[dict]:
+    try:
+        result = subprocess.run(
+            ["nmcli", "-t", "--escape", "yes", "-f", "UUID,TYPE,DEVICE,NAME", "connection", "show"],
+            env=os.environ | {"LC_ALL": "C.UTF-8"}, capture_output=True, check=True, timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    profiles = []
+    for row in result.stdout.decode("utf-8", errors="replace").splitlines():
+        fields = row.split(":", 3)
+        if len(fields) != 4:
+            continue
+        uid, kind, device, name = fields
+        if kind == "802-11-wireless":
+            profiles.append({"id": uid, "name": re.sub(r"\\([:\\])", r"\1", name),
+                             "connected": device == "wlan0"})
+    return profiles
+
+
+def request_maintenance(directory: Path, action: str) -> None:
+    fd = os.open(directory / f"system-{action}.request", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.close(fd)

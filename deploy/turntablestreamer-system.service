@@ -1,0 +1,10 @@
+[Unit]
+Description=Apply a Turntablestreamer maintenance request
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/turntablestreamer-system
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/turntablestreamer
+ProtectHome=yes

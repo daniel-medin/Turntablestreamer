@@ -71,6 +71,9 @@ if [[ ! -f $configuration/htpasswd ]]; then
     rm -f -- "$credentials"
     trap - EXIT
 fi
+if [[ ! -f $configuration/tv-htpasswd ]]; then
+    install -o root -g www-data -m 0640 /dev/null "$configuration/tv-htpasswd"
+fi
 
 python3 - "$repo/deploy/icecast.xml" <<'PY'
 import grp
@@ -79,6 +82,7 @@ from pathlib import Path
 import secrets
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 directory = Path("/etc/turntablestreamer")
 password_file = directory / "source-password"
@@ -98,9 +102,21 @@ if not config.is_file():
     content = Path(sys.argv[1]).read_text()
     content = content.replace("@SOURCE@", password_file.read_text().strip())
     write(config, content.replace("@ADMIN@", secrets.token_hex(24)).replace("@RELAY@", secrets.token_hex(24)))
+else:
+    content = config.read_text()
+    existing = ET.fromstring(content)
+    if not any(mount.findtext("mount-name") == "/vinyl.oga" for mount in existing.findall("mount")):
+        managed_mount = ET.parse(sys.argv[1]).find("mount[mount-name='/vinyl.oga']")
+        existing.append(managed_mount)
+        sources = existing.find("limits/sources")
+        if sources is not None and sources.text == "1":
+            sources.text = "2"
+        write(config, ET.tostring(existing, encoding="unicode") + "\n")
 PY
 
 install -m 0644 "$repo"/deploy/turntablestreamer*.service /etc/systemd/system/
+install -m 0644 "$repo/deploy/turntablestreamer-system.path" /etc/systemd/system/
+install -D -m 0755 "$repo/deploy/system-actions.sh" /usr/local/libexec/turntablestreamer-system
 systemctl daemon-reload
 bash "$repo/scripts/update.sh" --install
 
@@ -123,6 +139,7 @@ if ! nginx -t; then
 fi
 hostnamectl set-hostname turntablestreamer
 systemctl enable --now avahi-daemon nginx turntablestreamer-icecast turntablestreamer
+systemctl enable --now turntablestreamer-system.path
 systemctl restart turntablestreamer-icecast turntablestreamer avahi-daemon
 systemctl reload nginx
 for attempt in {1..20}; do

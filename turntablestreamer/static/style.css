@@ -103,6 +103,9 @@ fieldset input:not([type="checkbox"]), fieldset select {
   width: 100%; border: 1px solid var(--line); border-radius: 7px; background: #262523; color: #f1ede8; padding: 8px;
 }
 .field-note { color: var(--muted); margin: 0; font-size: .84rem; }
+.eq-bands { grid-column: 1 / -1; display: grid; gap: 8px; }
+.eq-band { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.eq-band + .eq-band { border-top: 1px solid var(--line); padding-top: 8px; }
 #settings-form .primary { margin: 0 0 20px; }
 #logs { max-height: 15rem; overflow: auto; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .error, #message { color: #f0ad91; font-size: .9rem; }

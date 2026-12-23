@@ -1,4 +1,5 @@
 import time
+from subprocess import CompletedProcess
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +10,7 @@ from turntablestreamer.config import SettingsStore
 from turntablestreamer.runtime import Appliance
 from turntablestreamer.speakers import SimulatedSonos
 from turntablestreamer.web import create_app
+from turntablestreamer import web
 
 HEADERS = {"X-Turntablestreamer": "control", "Origin": "http://localhost"}
 
@@ -65,3 +67,42 @@ def test_cross_origin_control_and_websocket_rejected(tmp_path):
         with pytest.raises(WebSocketDisconnect):
             with client.websocket_connect("ws://localhost/ws", headers={"Origin": "https://example.test"}):
                 pass
+
+
+def test_system_actions_require_an_explicit_supported_command(tmp_path):
+    root = tmp_path / "requests"
+    root.mkdir()
+    appliance = Appliance(SettingsStore(tmp_path / "settings.json"), AudioEngine(None, True), SimulatedSonos())
+    with TestClient(create_app(appliance, root), base_url="http://localhost") as client:
+        assert client.post("/api/system", json={"action": "reboot", "confirmed": False}, headers=HEADERS).status_code == 422
+        assert client.post("/api/system", json={"action": "anything", "confirmed": True}, headers=HEADERS).status_code == 422
+        assert client.post("/api/system", json={"action": "restart", "confirmed": True}).status_code == 403
+        command = {"action": "restart", "confirmed": True}
+        assert client.post("/api/system", json=command, headers=HEADERS).status_code == 202
+        assert list(root.iterdir()) == [root / "system-restart.request"]
+        assert client.post("/api/system", json=command, headers=HEADERS).status_code == 409
+
+
+def test_wifi_activation_only_accepts_saved_wireless_profiles(tmp_path, monkeypatch):
+    ethernet = "75a1216a-9d1a-30cd-8aca-ace5526ec021"
+    wifi = "daa36e76-27d7-4e8c-aeab-79cc6cf74422"
+    profiles = (f"{ethernet}:802-3-ethernet:eth0:Wired\n"
+                f"{wifi}:802-11-wireless::Test\\:Network\n").encode()
+    monkeypatch.setattr(web.subprocess, "run", lambda command, **_: CompletedProcess(command, 0, stdout=profiles))
+    assert web.wifi_profiles() == [{"id": wifi, "name": "Test:Network", "connected": False}]
+    root = tmp_path / "requests"
+    root.mkdir()
+    appliance = Appliance(SettingsStore(tmp_path / "settings.json"), AudioEngine(None, True), SimulatedSonos())
+    with TestClient(create_app(appliance, root), base_url="http://localhost") as client:
+        path = "/api/network/wifi"
+        assert client.post(path, json={"profile": "../invalid"}, headers=HEADERS).status_code == 422
+        assert client.post(path, json={"profile": ethernet}, headers=HEADERS).status_code == 404
+        assert client.post(path, json={"profile": wifi}).status_code == 403
+        assert client.post(path, json={"profile": wifi}, headers=HEADERS).status_code == 202
+        assert list(root.iterdir()) == [root / f"system-wifi-{wifi}.request"]
+
+
+def test_network_status_skips_empty_address_entries(monkeypatch):
+    output = b'[{"ifname":"eth0","addr_info":[{"local":"192.168.10.2"},{}]},{"ifname":"wlan0","addr_info":[{}]}]'
+    monkeypatch.setattr(web.subprocess, "run", lambda command, **_: CompletedProcess(command, 0, stdout=output))
+    assert web.network_status() == [{"interface": "eth0", "addresses": ["192.168.10.2"]}]

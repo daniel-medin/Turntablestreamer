@@ -1,0 +1,8 @@
+destroy table inet turntablestreamer_owntone
+
+table inet turntablestreamer_owntone {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname != "lo" tcp dport { 3688, 3689 } drop
+    }
+}

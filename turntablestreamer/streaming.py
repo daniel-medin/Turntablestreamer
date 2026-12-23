@@ -7,6 +7,7 @@ from urllib.parse import quote
 from .config import AudioSettings
 
 MOUNT = "/vinyl.mp3"
+FLAC_MOUNT = "/vinyl.oga"
 LOG = logging.getLogger(__name__)
 
 
@@ -25,37 +26,55 @@ async def stop_process(process: asyncio.subprocess.Process, *, drain_stderr: boo
     await process.wait()
 
 
+def audio_filter_options(audio: AudioSettings) -> list[str]:
+    filters = []
+    if audio.highpass_hz:
+        filters.append(f"highpass=f={audio.highpass_hz}:precision=f32")
+    gain = audio.gain_db
+    if audio.equalizer.enabled:
+        gain -= audio.equalizer.headroom_db
+    if gain:
+        filters.append(f"volume={gain}dB")
+    if audio.equalizer.enabled:
+        for band in audio.equalizer.bands:
+            if band.gain_db:
+                filters.append(
+                    f"equalizer=f={band.frequency_hz}:t=q:w={band.q}:g={band.gain_db}:precision=f32"
+                )
+    return ["-af", ",".join(filters)] if filters else []
+
+
 class Icecast:
-    def __init__(self, port: int, password: str):
+    def __init__(self, port: int, password: str, *, lossless: bool = False):
         self.port = port
         self.password = password
+        self.mount = FLAC_MOUNT if lossless else MOUNT
+        self.content_type = "application/ogg" if lossless else "audio/mpeg"
 
     def command(self, audio: AudioSettings) -> list[str]:
-        filters = []
-        if audio.highpass_hz:
-            filters.append(f"highpass=f={audio.highpass_hz}")
-        if audio.gain_db:
-            filters.append(f"volume={audio.gain_db}dB")
-        filtering = ["-af", ",".join(filters)] if filters else []
         password = quote(self.password, safe="")
+        if self.mount == FLAC_MOUNT:
+            codec = ["-c:a", "flac", "-sample_fmt", "s16", "-compression_level", "2",
+                     "-page_duration", "200000", "-f", "ogg"]
+        else:
+            codec = ["-c:a", "libmp3lame", "-b:a", f"{audio.bitrate}k", "-write_xing", "0", "-f", "mp3"]
         return [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
             "-f", "s16le", "-ar", str(audio.sample_rate), "-ac", "2",
             "-probesize", "32", "-analyzeduration", "0", "-i", "pipe:0",
-            *filtering, "-c:a", "libmp3lame", "-b:a", f"{audio.bitrate}k",
-            "-write_xing", "0", "-flush_packets", "1", "-f", "mp3",
-            "-content_type", "audio/mpeg", "-ice_name", "Turntablestreamer",
+            *audio_filter_options(audio), *codec, "-flush_packets", "1",
+            "-content_type", self.content_type, "-ice_name", "Turntablestreamer",
             "-ice_public", "0", "-rw_timeout", "5000000",
-            f"icecast://source:{password}@127.0.0.1:{self.port}{MOUNT}",
+            f"icecast://source:{password}@127.0.0.1:{self.port}{self.mount}",
         ]
 
     def _probe(self) -> bool:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=1.5)
         try:
-            connection.request("GET", MOUNT)
+            connection.request("GET", self.mount)
             response = connection.getresponse()
             return (response.status == 200 and
-                    response.getheader("Content-Type", "").startswith("audio/mpeg") and
+                    response.getheader("Content-Type", "").startswith(self.content_type) and
                     bool(response.read(1)))
         except (OSError, http.client.HTTPException):
             return False
@@ -78,7 +97,7 @@ class Icecast:
                     tasks.create_task(self._health(set_ready))
                     tasks.create_task(self._encoder_errors(process))
             except (OSError, ExceptionGroup) as exc:
-                LOG.warning("MP3 publisher retrying (%s)", type(exc).__name__)
+                LOG.warning("%s publisher retrying (%s)", self.mount, type(exc).__name__)
             finally:
                 set_ready(False)
                 if process is not None:

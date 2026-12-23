@@ -4,7 +4,7 @@
     <hostname>turntablestreamer.local</hostname>
     <limits>
         <clients>32</clients>
-        <sources>1</sources>
+        <sources>2</sources>
         <queue-size>131072</queue-size>
         <burst-size>16384</burst-size>
         <source-timeout>6</source-timeout>
@@ -23,6 +23,11 @@
         <mount-name>/vinyl.mp3</mount-name>
         <public>0</public>
         <max-listeners>24</max-listeners>
+    </mount>
+    <mount type="normal">
+        <mount-name>/vinyl.oga</mount-name>
+        <public>0</public>
+        <max-listeners>4</max-listeners>
     </mount>
     <fileserve>0</fileserve>
     <paths>

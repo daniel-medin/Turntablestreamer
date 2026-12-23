@@ -3,6 +3,7 @@ import logging
 import math
 import time
 from dataclasses import asdict
+from typing import Callable
 
 from .config import AudioSettings, AutomaticSettings
 from .signal import Meter, SignalDetector
@@ -22,14 +23,16 @@ def capture_command(audio: AudioSettings) -> list[str]:
 
 
 class AudioEngine:
-    def __init__(self, icecast: Icecast | None, simulated: bool):
+    def __init__(self, icecast: Icecast | None, simulated: bool, tap: Callable[[bytes], None] | None = None):
         self.icecast = icecast
         self.simulated = simulated
+        self.tap = tap
         self.task: asyncio.Task | None = None
         self.audio = AudioSettings()
         self.automatic = AutomaticSettings()
         self.capturing = False
         self.ready = False
+        self.lossless_ready = False
         self.error: str | None = None
         self.meter = Meter()
         self.detector = SignalDetector()
@@ -52,7 +55,7 @@ class AudioEngine:
         self._reset()
 
     def _reset(self) -> None:
-        self.capturing = self.ready = False
+        self.capturing = self.ready = self.lossless_ready = False
         self.error = None
         self.meter = Meter()
         self.detector = SignalDetector()
@@ -60,10 +63,14 @@ class AudioEngine:
     def set_ready(self, ready: bool) -> None:
         self.ready = ready
 
+    def set_lossless_ready(self, ready: bool) -> None:
+        self.lossless_ready = ready
+
     def status(self) -> dict:
         return {
             "capturing": self.capturing,
             "stream_ready": self.ready,
+            "lossless_ready": self.lossless_ready,
             "signal": self.detector.present,
             "input_error": self.error,
             "meters": [asdict(channel) for channel in self.meter.channels],
@@ -72,9 +79,14 @@ class AudioEngine:
 
     async def _run(self) -> None:
         assert self.icecast is not None
+        outputs = [(self.icecast, self.set_ready)]
+        if self.audio.lossless_enabled:
+            outputs.append((Icecast(self.icecast.port, self.icecast.password, lossless=True),
+                            self.set_lossless_ready))
         frames = int(self.audio.sample_rate * BLOCK_SECONDS)
         while True:
-            process = publisher = diagnostics = None
+            process = diagnostics = None
+            publishers = []
             failure = None
             try:
                 process = await asyncio.create_subprocess_exec(
@@ -82,28 +94,34 @@ class AudioEngine:
                     stderr=asyncio.subprocess.PIPE,
                 )
                 diagnostics = asyncio.create_task(self._capture_errors(process))
-                queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=8)
+                queues = [asyncio.Queue[bytes](maxsize=8) for _ in outputs]
                 while True:
                     block = await asyncio.wait_for(process.stdout.readexactly(frames * 4), 3)
-                    if publisher is None:
-                        publisher = asyncio.create_task(self.icecast.publish(self.audio, queue, self.set_ready))
+                    if not publishers:
+                        publishers = [
+                            asyncio.create_task(output.publish(self.audio, queue, update))
+                            for (output, update), queue in zip(outputs, queues, strict=True)
+                        ]
                     self.capturing = True
                     self.error = None
                     channels = self.meter.update(block, time.monotonic())
                     self.detector.update(max(channel.rms for channel in channels),
                                          frames / self.audio.sample_rate, self.automatic)
-                    if queue.full():
-                        queue.get_nowait()
-                    queue.put_nowait(block)
+                    for queue in queues:
+                        if queue.full():
+                            queue.get_nowait()
+                        queue.put_nowait(block)
+                    if self.tap is not None:
+                        self.tap(block)
             except (OSError, EOFError, TimeoutError) as exc:
                 failure = f"Capture unavailable ({type(exc).__name__}). Check the ALSA device and USB connection."
                 LOG.warning("%s Device: %s", failure, self.audio.device)
             finally:
                 self._reset()
                 self.error = failure
-                if publisher is not None:
+                for publisher in publishers:
                     publisher.cancel()
-                    await asyncio.gather(publisher, return_exceptions=True)
+                await asyncio.gather(*publishers, return_exceptions=True)
                 if process is not None:
                     await stop_process(process, drain_stderr=False)
                 if diagnostics is not None:

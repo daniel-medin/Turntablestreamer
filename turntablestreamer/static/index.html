@@ -45,6 +45,11 @@
         <div id="rooms"><p class="muted">Söker efter Sonos på nätverket…</p></div>
       </section>
 
+      <section class="speakers" id="airplay-section" aria-labelledby="airplay-heading" hidden>
+        <div class="section-head"><h2 id="airplay-heading">AirPlay</h2></div>
+        <div id="airplay-rooms"></div>
+      </section>
+
       <button type="button" class="primary" id="transport" disabled>Starta streaming</button>
       <div class="transport-status">
         <span id="playback-state">Ansluter</span>
@@ -64,7 +69,15 @@
           <label>Ingångsbuffert (ms) <input name="capture_buffer_ms" type="number" min="50" max="1000" required></label>
           <label>Digital förstärkning (dB) <input name="gain_db" type="number" min="-24" max="18" step="any" required></label>
           <label>Högpassfilter (Hz, 0 = av) <input name="highpass_hz" type="number" min="0" max="100" required></label>
+          <label class="check"><input name="lossless_enabled" type="checkbox"> Publicera även en lokal FLAC-ström</label>
           <p class="field-note">Mätarna och signalstyrningen läser ingången före förstärkning och filter.</p>
+        </fieldset>
+        <fieldset id="eq-settings">
+          <legend>Parametrisk EQ</legend>
+          <label class="check"><input name="eq_enabled" type="checkbox"> Aktivera EQ</label>
+          <label>Nivåreserv (dB) <input name="eq_headroom" type="number" min="0" max="24" step="any" required></label>
+          <div class="eq-bands" id="eq-bands"></div>
+          <p class="field-note">Högre Q ger ett smalare band. Nivåreserven sänker signalen före EQ för att ge plats åt förstärkningar.</p>
         </fieldset>
         <fieldset>
           <legend>Automatisk uppspelning</legend>
@@ -73,6 +86,7 @@
           <label>Hysteres (dB) <input name="hysteresis_db" type="number" min="1" max="15" step="any" required></label>
           <label>Tystnad före stopp (s) <input name="silence_seconds" type="number" min="3" max="3600" step="any" required></label>
           <label class="check"><input name="allow_interrupt" type="checkbox"> Får avbryta pågående Sonos-uppspelning</label>
+          <label class="check" id="airplay-automatic" hidden><input name="airplay_enabled" type="checkbox"> Starta AirPlay automatiskt även om annat ljud kan avbrytas</label>
         </fieldset>
         <button class="primary" type="submit" id="save-settings" disabled>Spara inställningar</button>
       </form>
@@ -81,8 +95,21 @@
         <div class="section-head"><h2>Diagnostik</h2><button class="quiet" id="refresh-logs">Uppdatera</button></div>
         <p id="network" class="muted"></p>
         <a id="local-stream" hidden>Öppna lokal ljudström</a>
+        <a id="local-flac" href="/vinyl.oga" hidden>Öppna lokal FLAC-ström</a>
         <pre id="logs" aria-label="Programlogg"></pre>
       </section>
+      <fieldset id="wifi" hidden>
+        <legend>Wi-Fi</legend>
+        <label>Sparat nätverk <select id="wifi-profile"></select></label>
+        <button type="button" class="quiet" id="wifi-connect">Anslut</button>
+        <p class="muted" id="wifi-empty" hidden>Lägg till ett nätverk med Raspberry Pi Imager eller via SSH.</p>
+      </fieldset>
+      <fieldset id="maintenance" hidden>
+        <legend>Underhåll</legend>
+        <button type="button" class="quiet" data-system-action="restart">Starta om tjänsten</button>
+        <button type="button" class="quiet" data-system-action="reboot">Starta om Pi:n</button>
+        <button type="button" class="quiet" data-system-action="shutdown">Stäng av Pi:n</button>
+      </fieldset>
     </section>
   </main>
 </body>

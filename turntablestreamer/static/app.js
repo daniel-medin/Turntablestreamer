@@ -4,6 +4,7 @@ const byId = (id) => document.getElementById(id);
 let state;
 let connected = false;
 let roomSignature = "";
+let airplaySignature = "";
 let formLoaded = false;
 let statePending = false;
 let dragging = false;
@@ -76,11 +77,14 @@ function drawStatus(status) {
   byId("device").textContent = status.device;
   byId("input-error").hidden = !status.input_error;
   byId("input-error").textContent = status.input_error ? "Ingen ljudingång. Kontrollera ALSA-enheten och USB-anslutningen." : "";
+  byId("local-flac").hidden = !status.lossless_ready;
   const playback = byId("transport");
-  playback.disabled = !connected || (!status.desired && !state?.settings.selected.length);
+  const destinations = state?.settings.selected.length || (state?.airplay && state.settings.selected_airplay.length);
+  playback.disabled = !connected || (!status.desired && !destinations);
   playback.textContent = status.desired ? "■  Stoppa streaming" : "▷  Starta streaming";
   byId("playback-state").textContent = !connected ? "Ansluter igen…" :
     status.active.length ? "Spelar vinyl" :
+    status.airplay_feeding ? "Skickar vinyl till AirPlay" :
     status.desired ? (status.stream_ready ? "Väntar på högtalare" : "Väntar på ljudström") :
     status.auto_hold ? "Automatik pausad till nästa skiva" :
     status.stream_ready ? "Redo att spela" : "Ljudström otillgänglig";
@@ -97,7 +101,71 @@ function drawStatus(status) {
   });
   const peak = Math.max(...status.meters.map((channel) => channel.peak));
   byId("level").textContent = peak > -96 ? units.format(peak) + " dBFS" : "−∞ dBFS";
-  if (state) drawRooms();
+  if (state) {
+    drawRooms();
+    drawAirPlay();
+  }
+}
+
+function drawAirPlay() {
+  const { airplay, settings } = state;
+  const section = byId("airplay-section");
+  section.hidden = !airplay;
+  if (!airplay) return;
+  const root = byId("airplay-rooms");
+  const key = JSON.stringify([airplay, settings.selected_airplay, connected]);
+  if (key === airplaySignature || root.contains(document.activeElement)) return;
+  airplaySignature = key;
+  if (!airplay.outputs.length) {
+    const message = airplay.online ? "Inga AirPlay-högtalare hittades." : "OwnTone är inte tillgänglig.";
+    root.replaceChildren(node("p", "muted", message));
+    return;
+  }
+  root.replaceChildren(...airplay.outputs.map((output) => {
+    const item = node("article", "room");
+    const label = node("label", "room-main");
+    const icon = node("span", "speaker-icon");
+    icon.setAttribute("aria-hidden", "true");
+    const selected = node("input");
+    selected.type = "checkbox";
+    selected.checked = settings.selected_airplay.includes(output.id);
+    selected.disabled = !connected;
+    selected.addEventListener("change", () => void runAction(async () => {
+      const ids = new Set(state.settings.selected_airplay);
+      if (selected.checked) ids.add(output.id);
+      else ids.delete(output.id);
+      state.settings = await api("/api/airplay/destinations", "PUT", { selected: [...ids] });
+    }, selected));
+    const target = "/api/airplay/" + encodeURIComponent(output.id);
+    label.append(icon, node("strong", "", output.name), selected);
+    item.append(label);
+    const controls = node("div", "speaker-controls");
+    const volume = node("input");
+    volume.type = "range";
+    volume.min = "0";
+    volume.max = "100";
+    volume.value = output.volume;
+    volume.disabled = !connected;
+    volume.setAttribute("aria-label", "Volym i " + output.name);
+    const level = node("output", "", output.volume);
+    volume.addEventListener("input", () => { level.value = volume.value; });
+    volume.addEventListener("change", () => void runAction(() =>
+      api(target, "PATCH", { volume: Number(volume.value) }), volume));
+    const volumeLabel = node("label");
+    volumeLabel.append(volume, level);
+    controls.append(volumeLabel);
+    if (output.requires_auth && (output.needs_auth_key || !selected.checked)) {
+      const pair = node("button", "", "Ange AirPlay-kod");
+      pair.disabled = !connected;
+      pair.addEventListener("click", () => {
+        const pin = window.prompt("Ange koden som visas på AirPlay-enheten.");
+        if (pin) void runAction(() => api(target, "PATCH", { pin }), pair);
+      });
+      controls.append(pair);
+    }
+    item.append(controls);
+    return item;
+  }));
 }
 
 function drawRooms() {
@@ -202,6 +270,7 @@ function roomControls(room, speakers) {
 
 function populateSettings() {
   if (!state) return;
+  byId("airplay-automatic").hidden = !state.airplay;
   const form = byId("settings-form");
   for (const [name, value] of Object.entries({ ...state.settings.audio, ...state.settings.automatic })) {
     const input = form.elements.namedItem(name);
@@ -209,6 +278,32 @@ function populateSettings() {
     if (input.type === "checkbox") input.checked = value;
     else input.value = value;
   }
+  const { equalizer } = state.settings.audio;
+  form.elements.eq_enabled.checked = equalizer.enabled;
+  form.elements.eq_headroom.value = equalizer.headroom_db;
+  byId("eq-bands").replaceChildren(...equalizer.bands.map((band, index) => {
+    const row = node("div", "eq-band");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "EQ-band " + (index + 1));
+    for (const [key, title, min, max, step] of [
+      ["frequency_hz", "Frekvens (Hz)", 20, 15000, "1"],
+      ["gain_db", "Förstärkning (dB)", -12, 12, "any"],
+      ["q", "Q", 0.1, 10, "any"],
+    ]) {
+      const label = node("label", "", title);
+      const input = node("input");
+      input.type = "number";
+      input.name = "eq_" + index + "_" + key;
+      input.min = min;
+      input.max = max;
+      input.step = step;
+      input.required = true;
+      input.value = band[key];
+      label.append(input);
+      row.append(label);
+    }
+    return row;
+  }));
   formLoaded = true;
   byId("save-settings").disabled = false;
 }
@@ -250,7 +345,19 @@ async function runAction(action, control) {
 
 async function diagnostics() {
   const info = await api("/api/diagnostics");
-  byId("network").textContent = info.hostname + " · " + location.host;
+  const network = info.network.map((link) => link.interface + " " + link.addresses.join(", "));
+  byId("network").textContent = [info.hostname, ...(network.length ? network : [location.host])].join(" · ");
+  byId("maintenance").hidden = !info.maintenance;
+  byId("wifi").hidden = !info.maintenance;
+  const saved = byId("wifi-profile");
+  const current = saved.value;
+  saved.replaceChildren(...info.wifi_profiles.map((profile) =>
+    new Option(profile.name + (profile.connected ? " (anslutet)" : ""), profile.id,
+      profile.connected, profile.connected)));
+  if (info.wifi_profiles.some((profile) => profile.id === current)) saved.value = current;
+  saved.disabled = !saved.options.length;
+  byId("wifi-empty").hidden = !saved.disabled;
+  byId("wifi-connect").disabled = saved.disabled;
   const link = byId("local-stream");
   link.hidden = !info.stream_path;
   if (info.stream_path) link.href = info.stream_path;
@@ -301,15 +408,44 @@ byId("discover").addEventListener("click", () => void runAction(async () => {
 byId("auto").addEventListener("change", () => void runAction(() =>
   api("/api/automatic", "PUT", { start: byId("auto").checked }), byId("auto")));
 byId("refresh-logs").addEventListener("click", () => void diagnostics().catch((error) => report(error.message)));
+byId("wifi-connect").addEventListener("click", () => void runAction(async () => {
+  const profile = byId("wifi-profile").value;
+  await api("/api/network/wifi", "POST", { profile });
+  report("Wi-Fi-anslutning begärd. Uppdatera diagnostiken för aktuell IP-adress.");
+  setTimeout(() => void diagnostics().catch(() => {}), 2500);
+}, byId("wifi-connect")));
+for (const button of document.querySelectorAll("[data-system-action]")) {
+  button.addEventListener("click", async () => {
+    if (!window.confirm(button.textContent + "? Uppspelningen avbryts.")) return;
+    try {
+      await api("/api/system", "POST", { action: button.dataset.systemAction, confirmed: true });
+      report("Kommandot skickades. Anslutningen kan brytas.");
+    } catch (error) {
+      report(error.message);
+    }
+  });
+}
 byId("settings-form").addEventListener("submit", (event) => {
   event.preventDefault();
   void runAction(async () => {
     const form = event.target.elements;
     const audio = { device: form.device.value, codec: form.codec.value };
+    audio.lossless_enabled = form.lossless_enabled.checked;
     for (const name of ["sample_rate", "bit_depth", "bitrate", "capture_buffer_ms", "gain_db", "highpass_hz"]) {
       audio[name] = Number(form[name].value);
     }
-    const automatic = { enabled: state.settings.automatic.enabled, allow_interrupt: form.allow_interrupt.checked };
+    audio.equalizer = {
+      enabled: form.eq_enabled.checked,
+      headroom_db: Number(form.eq_headroom.value),
+      bands: state.settings.audio.equalizer.bands.map((_, index) =>
+        Object.fromEntries(["frequency_hz", "gain_db", "q"].map((key) =>
+          [key, Number(form["eq_" + index + "_" + key].value)]))),
+    };
+    const automatic = {
+      enabled: state.settings.automatic.enabled,
+      allow_interrupt: form.allow_interrupt.checked,
+      airplay_enabled: form.airplay_enabled.checked,
+    };
     for (const name of ["threshold_db", "activation_seconds", "hysteresis_db", "silence_seconds"]) {
       automatic[name] = Number(form[name].value);
     }

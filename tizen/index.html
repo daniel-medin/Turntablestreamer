@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Turntablestreamer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="server.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><img src="vinyl-logo.png" alt=""><h1>Turntablestreamer</h1></div>
+      <span id="connection" role="status">Ansluter</span>
+    </header>
+
+    <div id="dashboard" hidden>
+      <div class="source">
+        <section class="input-panel" aria-labelledby="input-heading">
+          <div class="section-head"><h2 id="input-heading">Phonoingång</h2><span id="signal">Väntar på signal</span></div>
+          <div id="meters"></div>
+          <div class="readout"><span id="format"></span><span id="level">−∞ dBFS</span></div>
+        </section>
+
+        <div class="actions">
+          <button type="button" class="primary" id="sonos-play" disabled>Starta Sonos</button>
+          <button type="button" id="tv-play" disabled>Spela på TV</button>
+        </div>
+        <p id="playback" role="status"></p>
+        <audio id="audio" preload="none"></audio>
+      </div>
+
+      <section class="outputs" aria-labelledby="outputs-heading">
+        <h2 id="outputs-heading">Sonos-rum</h2>
+        <div id="rooms"></div>
+      </section>
+    </div>
+    <p id="message" role="status"></p>
+  </main>
+</body>
+</html>

@@ -9,6 +9,8 @@ User=turntablestreamer
 Group=turntablestreamer
 SupplementaryGroups=audio
 Environment=PYTHONUNBUFFERED=1
+Environment=TTS_SYSTEM_ACTIONS=1
+EnvironmentFile=-/etc/turntablestreamer/airplay.env
 ExecStart=/opt/turntablestreamer/current/venv/bin/turntablestreamer --settings /var/lib/turntablestreamer/settings.json --icecast-port 18000 --icecast-password-file /etc/turntablestreamer/source-password
 Restart=always
 RestartSec=3
