@@ -172,7 +172,10 @@ def create_app(appliance: Appliance, maintenance: Path | None = None) -> FastAPI
     @app.put("/api/destinations")
     async def destinations(body: Destinations):
         async with appliance.lock:
-            return await appliance.update(selected=tuple(dict.fromkeys(body.selected)))
+            selected = appliance.selected_rooms(body.selected)
+            if len(selected) > 32:
+                raise HTTPException(422, "Sonos supports up to 32 selected rooms")
+            return await appliance.update(selected=selected)
 
     @app.put("/api/airplay/destinations")
     async def airplay_destinations(body: Destinations):

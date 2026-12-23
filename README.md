@@ -2,7 +2,7 @@
 
 Stream vinyl from a Raspberry Pi 3 Model B and a Behringer UFO202 to Sonos rooms on the local network. The Pi runs capture, MP3 encoding, the local HTTP stream, speaker discovery, playback control and the Swedish web interface. Normal playback uses the LAN and can start automatically when a record plays.
 
-The current build includes stereo metering, Sonos room selection, volume, mute and grouping, configurable automatic playback, and systemd deployment files. Direct playback and automatic start and stop were verified on a Pi 3 Model B+ and a Sonos One using ALSA loopback. The UFO202 and Sonos Beam still need an end-to-end hardware check. See [ARCHITECTURE.md](ARCHITECTURE.md) for the reference review and [ROADMAP.md](ROADMAP.md) for parametric EQ, AirPlay, lossless audio and hardware acceptance.
+The current build includes stereo metering, Sonos room selection, volume, mute and grouping, configurable automatic playback, and systemd deployment files. A Pi 3 Model B+ captured stereo from the UFO202 while a grouped Sonos Beam and One reported active playback. Automatic start and stop were tested separately using ALSA loopback. See [ARCHITECTURE.md](ARCHITECTURE.md) for the reference review and [ROADMAP.md](ROADMAP.md) for parametric EQ, AirPlay, lossless audio and hardware acceptance.
 
 ## Install on Raspberry Pi OS Lite
 
@@ -22,7 +22,7 @@ The current build includes stereo metering, Sonos room selection, volume, mute a
 
 1. Put the Pi and the Sonos rooms on the same LAN. Play a record and check both phono meters. If the clipping indicator lights persistently, check the UFO202 PHONO/LINE switch and the turntable output.
 2. Open `http://<Pi-IP>/vinyl.mp3` in VLC or a browser on the same LAN and confirm audible stereo. This is the live mount Sonos uses.
-3. Select the Beam's room and use **Starta streaming**. For a pre-existing Sonos group, select all rooms in the group. Confirm audio at the speaker and use **Stoppa streaming**. Manual start is an explicit request to replace the selected rooms' audio.
+3. Select the Beam's room and use **Starta streaming**. Selecting or clearing any member of a Sonos group selects or clears the entire group. Confirm audio at the speaker and use **Stoppa streaming**. Manual start replaces the selected rooms' audio.
 4. Enable **Automatisk uppspelning**. Verify that a sustained record signal starts playback and that short track gaps keep playing. The default silence timeout is 90 seconds. Then verify that long silence stops vinyl, a room already in use is left alone, and settings survive reboot.
 5. With the LAN intact, disconnect its internet uplink. Repeat playback, unplug and reconnect the UFO202, and verify recovery. For hardware sign-off, record the Pi OS, Beam firmware, sample rate, stereo result and end-to-end delay for each tested format.
 
@@ -78,7 +78,11 @@ Choose the AirPlay destinations on the dashboard. AirPlay starts on demand by de
 
 The separate Tizen app supports remote navigation, stereo input meters, Sonos room selection, play and stop, and the Pi's live MP3 stream through the TV's audio output. The Pi remains the Sonos playback controller while another TV app is open.
 
-The TV uses a dedicated `tv` account limited to reading playback status, selecting rooms and starting or stopping playback. After refreshing the Pi's Nginx configuration with the installer, set the account's password with `sudo htpasswd -B /etc/turntablestreamer/tv-htpasswd tv`. Save the same ASCII password in a private local file and build the device's package from the repository root.
+Under **Sonos-volym**, use up and down to choose a selected room, left and right to adjust its volume, and OK to mute or unmute it. Back returns to the playback controls. Each room has an independent level even when grouped.
+
+If the Beam switches to TV audio or Sonos pauses playback, choose **Starta i alla valda rum** to resume vinyl in all selected rooms. This replaces any other audio playing there.
+
+The TV uses a dedicated `tv` account for playback status, room selection, play, stop, volume and mute. After refreshing the Pi's Nginx configuration with the installer, set the account's password with `sudo htpasswd -B /etc/turntablestreamer/tv-htpasswd tv`. Save the same ASCII password in a private local file and build the device's package from the repository root.
 
 ```powershell
 python tizen/build.py --server http://turntablestreamer.local --credential-file PATH_TO_PRIVATE_PASSWORD_FILE --output-dir PATH_TO_PRIVATE_OUTPUT_DIRECTORY

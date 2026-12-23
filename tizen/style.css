@@ -23,7 +23,7 @@ h2 { font-size: 30px; font-weight: 630; }
 #connection { color: var(--muted); font-size: 23px; }
 #connection.online, #signal.present { color: var(--green); }
 #dashboard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; margin: 42px 0 28px; }
-.input-panel, .outputs { border: 1px solid var(--edge); background: var(--panel); border-radius: 22px; padding: 28px; }
+.input-panel, .outputs, #volume-panel { border: 1px solid var(--edge); background: var(--panel); border-radius: 22px; padding: 28px; }
 #signal, .readout, .detail, #playback { color: var(--muted); font-size: 23px; }
 #meters { display: grid; gap: 13px; margin: 26px 0 20px; }
 .meter-row { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 10px; }
@@ -33,6 +33,7 @@ h2 { font-size: 30px; font-weight: 630; }
 .bar.on:nth-child(n + 17) { background: #c9ab5d; }
 .bars.clip .bar:last-child { background: #dc755b; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 22px 0 14px; }
+#resume { width: 100%; margin-top: 12px; }
 button {
   font: inherit; color: var(--text); border-radius: 13px;
   min-height: 72px; border: 1px solid var(--edge); padding: 12px 20px; background: #2a2925; cursor: pointer;
@@ -45,6 +46,20 @@ button:focus { outline: 4px solid var(--amber); outline-offset: 4px; }
 .room[aria-pressed="true"] { border-color: var(--amber); }
 .room[aria-pressed="true"] .detail { color: var(--amber); }
 .detail { display: block; font-size: 19px; }
+.hint { color: var(--muted); font-size: 21px; }
+#group-hint { margin-top: 6px; }
+#volume-panel { margin-top: 24px; }
+#volumes { display: grid; gap: 14px; margin-top: 18px; }
+.volume {
+  display: grid; grid-template-columns: minmax(0, 1fr) 1.4fr 98px;
+  align-items: center; gap: 18px; text-align: left; font-size: 25px;
+}
+.volume-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.volume-track { height: 10px; background: #504c46; border-radius: 8px; overflow: hidden; }
+.volume-fill { display: block; height: 100%; background: var(--amber); }
+.volume-value { text-align: right; font-variant-numeric: tabular-nums; color: var(--amber); }
+.volume.muted .volume-fill { background: var(--muted); }
+.volume:focus { background: #39352e; }
 .empty { grid-column: 1 / -1; color: var(--muted); }
 #message { color: var(--amber); }
 #message:empty { display: none; }

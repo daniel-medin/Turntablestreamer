@@ -33,13 +33,11 @@ def test_group_starts_on_coordinator_and_can_stop_after_disconnect(monkeypatch):
     output = SimulatedSonos()
     playback = Playback(output)
     output.group(KITCHEN, BEAM)
+    reconcile(playback, output, (KITCHEN,), ready=False)
+    assert not output.playing
     reconcile(playback, output, (KITCHEN,))
-    assert not output.playing
-    assert playback.notes[BEAM] == "Select every room in this Sonos group"
-    reconcile(playback, output, (KITCHEN, BEAM), ready=False)
-    assert not output.playing
-    reconcile(playback, output, (KITCHEN, BEAM))
-    reconcile(playback, output, (KITCHEN, BEAM))
+    assert output.playing.keys() == {BEAM}
+    reconcile(playback, output, (BEAM,))
     assert playback.active == {BEAM}
     original_stop = output.stop
     monkeypatch.setattr(output, "stop", Mock(side_effect=OSError))
@@ -48,6 +46,18 @@ def test_group_starts_on_coordinator_and_can_stop_after_disconnect(monkeypatch):
     monkeypatch.setattr(output, "stop", original_stop)
     reconcile(playback, output, desired=False)
     assert not playback.owned and not output.playing
+
+
+def test_stale_group_does_not_redirect_playback_to_an_unselected_room():
+    output = SimulatedSonos()
+    playback = Playback(output)
+    output.group(KITCHEN, BEAM)
+    stale = output.discover()
+    output.group(KITCHEN, None)
+    playback.reconcile(stale, (KITCHEN,), desired=True, ready=True, interrupt=True)
+    assert not output.playing
+    reconcile(playback, output, (KITCHEN,))
+    assert output.playing.keys() == {KITCHEN}
 
 
 def test_sonos_adapter_plays_local_radio_and_uses_exact_transport_ownership(monkeypatch):

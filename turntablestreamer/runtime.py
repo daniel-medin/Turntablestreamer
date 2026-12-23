@@ -117,6 +117,14 @@ class Appliance:
     def has_destinations(self) -> bool:
         return bool(self.settings.selected or (self.airplay and self.settings.selected_airplay))
 
+    def selected_rooms(self, selected: tuple[str, ...]) -> tuple[str, ...]:
+        """Include current group members and retain saved rooms while offline."""
+        groups = {room.coordinator for room in self.rooms.values()
+                  if room.available and room.id in selected}
+        members = (room.id for room in self.rooms.values()
+                   if room.available and room.coordinator in groups)
+        return tuple(dict.fromkeys((*selected, *members)))
+
     async def reconcile(self) -> None:
         if self.audio.capturing and not self.audio.detector.present:
             self.auto_hold = False
@@ -162,9 +170,11 @@ class Appliance:
         }
 
     def snapshot(self) -> dict:
+        settings = self.settings.model_dump(mode="json")
+        settings["selected"] = list(self.selected_rooms(self.settings.selected))
         return {
             "status": self.status(),
-            "settings": self.settings.model_dump(mode="json"),
+            "settings": settings,
             "speakers": sorted((asdict(room) for room in self.rooms.values()), key=lambda room: room["name"]),
             "airplay": None if self.airplay is None else {
                 "online": self.airplay.online, "outputs": self.airplay.outputs,

@@ -59,6 +59,31 @@ def test_simulated_dashboard_controls_and_persistence(tmp_path):
         assert not client.get("/api/state").json()["settings"]["automatic"]["enabled"]
 
 
+def test_selected_room_follows_group_and_volume_stays_individual(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    with make_client(store) as client:
+        def state():
+            return client.get("/api/state").json()
+
+        wait_for(lambda: state()["speakers"])
+        client.put("/api/destinations", json={"selected": ["sim-kitchen"]}, headers=HEADERS)
+        path = "/api/speakers/sim-kitchen/group"
+        assert client.put(path, json={"coordinator": "sim-living"}, headers=HEADERS).status_code == 202
+        group = {"sim-living", "sim-kitchen"}
+        wait_for(lambda: set(state()["settings"]["selected"]) == group)
+        client.post("/api/playback", json={"start": True}, headers=HEADERS)
+        wait_for(lambda: set(state()["status"]["active"]) == group)
+        client.patch("/api/speakers/sim-kitchen", json={"volume": 21, "mute": True}, headers=HEADERS)
+        rooms = {room["id"]: room for room in state()["speakers"]}
+        assert rooms["sim-kitchen"]["volume"] == 21 and rooms["sim-kitchen"]["muted"]
+        assert rooms["sim-living"]["volume"] == 34 and not rooms["sim-living"]["muted"]
+        client.put("/api/destinations", json={"selected": []}, headers=HEADERS)
+        wait_for(lambda: not state()["status"]["active"])
+        response = client.put("/api/destinations", json={"selected": ["sim-living"]}, headers=HEADERS)
+        assert set(response.json()["selected"]) == group
+        assert set(store.load().selected) == group
+
+
 def test_cross_origin_control_and_websocket_rejected(tmp_path):
     with make_client(SettingsStore(tmp_path / "settings.json")) as client:
         assert client.put("/api/automatic", json={"start": False}).status_code == 403

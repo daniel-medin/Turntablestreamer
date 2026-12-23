@@ -3,15 +3,16 @@
 ## 1. Capture and Sonos
 
 - Verified direct playback on a Sonos One in the kitchen (firmware 98.1-83231) from a Raspberry Pi 3 Model B+ running Raspberry Pi OS Lite (64-bit, Trixie). The tests used ALSA loopback as the input and verified 44.1 and 48 kHz stereo MP3.
-- Test the Behringer UFO202 with a record, including left and right channel orientation, input level, clipping and reconnection after unplugging it.
-- Test playback on the living-room Beam, TV-to-vinyl switching, grouping and ungrouping on physical speakers, LAN interruption and playback with the internet uplink disconnected.
+- With a record playing, the Raspberry Pi 3 Model B+ captured 48 kHz stereo over USB from the Behringer UFO202. The grouped Sonos Beam (Vardagsrum beam) and Sonos One (Kök), both on firmware 98.1-83231, reported active playback over Wi-Fi.
+- Confirm audio by ear in both rooms, check channel orientation, levels and clipping, then test USB reconnection, TV-to-vinyl switching, regrouping, LAN interruption and playback without an internet uplink.
 
 ## 2. Dashboard and persistent controls
 
 - The dashboard, stereo meters with peak hold and clipping indicators, room selection, volume, mute, grouping and persistent settings are implemented. The mobile layout and simulator were exercised on Windows. The Pi dashboard, authentication and meter connection were verified over Ethernet.
 - Network diagnostics, activation of saved Wi-Fi profiles and confirmed restart, reboot and shutdown controls are implemented. Service restart was verified on the Pi.
-- Verify Wi-Fi activation with a real network, reboot and shutdown through the dashboard, the simulator on macOS, and volume, mute and grouping with the physical speakers.
+- Verify Wi-Fi activation with a real network, reboot and shutdown through the dashboard, the simulator on macOS, and mute and grouping with the physical speakers.
 - Turntablestreamer 1.0.1 was installed on the Samsung TQ75QN70FAUXXC running Tizen 10.0. The private package connected directly to the Pi, listed the Sonos rooms and accepted directional key events. The TV played a separate continuous 48 kHz stereo MP3 test stream from the Pi. Verify TV playback with the UFO202 connected.
+- Turntablestreamer 1.1.0 was installed on the same Samsung TV. The Pi received per-room volume changes from the TV during vinyl playback and Sonos reported the updated levels.
 
 ## 3. Appliance operation
 

@@ -64,10 +64,9 @@ class Playback:
         if previous is not None and now != stream_key(previous) and now != expected:
             self.owned.pop(coordinator)
             self.relinquished.add(coordinator)
-        if not current.members or current.members - selected:
-            if coordinator in self.owned:
-                self._stop(coordinator)
-            self.notes[coordinator] = "Select every room in this Sonos group"
+        # A selected member targets its whole group. Discovery can lag a regroup.
+        if current.members.isdisjoint(selected):
+            self.notes[coordinator] = "Sonos group changed"
             return
         if coordinator in self.relinquished:
             self.notes[coordinator] = "Playback changed on Sonos"

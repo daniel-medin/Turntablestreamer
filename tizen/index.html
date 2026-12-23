@@ -28,11 +28,20 @@
           <button type="button" id="tv-play" disabled>Spela på TV</button>
         </div>
         <p id="playback" role="status"></p>
+        <button type="button" id="resume" hidden>Starta i alla valda rum</button>
+        <section id="volume-panel" aria-labelledby="volume-heading" hidden>
+          <div class="section-head">
+            <h2 id="volume-heading">Sonos-volym</h2>
+            <span class="hint">← → Volym · OK Ljud av/på</span>
+          </div>
+          <div id="volumes"></div>
+        </section>
         <audio id="audio" preload="none"></audio>
       </div>
 
       <section class="outputs" aria-labelledby="outputs-heading">
         <h2 id="outputs-heading">Sonos-rum</h2>
+        <p id="group-hint" class="hint" hidden>Grupperade rum väljs tillsammans.</p>
         <div id="rooms"></div>
       </section>
     </div>
