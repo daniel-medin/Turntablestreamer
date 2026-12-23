@@ -84,6 +84,32 @@ def test_selected_room_follows_group_and_volume_stays_individual(tmp_path):
         assert set(store.load().selected) == group
 
 
+def test_added_room_can_be_deselected_without_stopping_the_record(tmp_path):
+    with make_client(SettingsStore(tmp_path / "settings.json")) as client:
+        def state():
+            return client.get("/api/state").json()
+
+        def kitchen():
+            return next(room for room in state()["speakers"] if room["id"] == "sim-kitchen")
+
+        def select(*rooms):
+            response = client.put("/api/destinations", json={"selected": rooms}, headers=HEADERS)
+            assert response.json()["selected"] == list(rooms)
+
+        wait_for(lambda: state()["speakers"])
+        select("sim-living")
+        client.post("/api/playback", json={"start": True}, headers=HEADERS)
+        wait_for(lambda: state()["status"]["active"] == ["sim-living"])
+        select("sim-living", "sim-kitchen")
+        wait_for(lambda: kitchen()["auto_joined"])
+        assert kitchen()["coordinator"] == "sim-living"
+        assert state()["status"]["active"] == ["sim-kitchen", "sim-living"]
+        select("sim-living")
+        wait_for(lambda: kitchen()["coordinator"] == "sim-kitchen")
+        assert not kitchen()["auto_joined"]
+        assert state()["status"]["active"] == ["sim-living"]
+
+
 def test_cross_origin_control_and_websocket_rejected(tmp_path):
     with make_client(SettingsStore(tmp_path / "settings.json")) as client:
         assert client.put("/api/automatic", json={"start": False}).status_code == 403

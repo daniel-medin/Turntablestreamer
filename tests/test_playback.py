@@ -8,6 +8,7 @@ from turntablestreamer.speakers import SimulatedSonos, Sonos
 
 BEAM = "sim-living"
 KITCHEN = "sim-kitchen"
+EXTRA = "sim-study"
 
 
 def reconcile(playback, output, selected=(BEAM,), *, desired=True, ready=True, interrupt=False):
@@ -58,6 +59,91 @@ def test_stale_group_does_not_redirect_playback_to_an_unselected_room():
     assert not output.playing
     reconcile(playback, output, (KITCHEN,))
     assert output.playing.keys() == {KITCHEN}
+
+
+def test_add_and_remove_extra_room_preserves_original_group_and_levels():
+    output = SimulatedSonos()
+    playback = Playback(output)
+    output.group(KITCHEN, BEAM)
+    output.rooms[EXTRA] = replace(output.rooms[EXTRA], available=True, muted=True)
+    original = output.discover()
+    output.start = Mock(wraps=output.start)
+    reconcile(playback, output, (KITCHEN,))
+    reconcile(playback, output, (EXTRA, KITCHEN, BEAM))
+    assert playback.joined == {EXTRA: BEAM}
+    assert output.rooms[EXTRA] == replace(original[EXTRA], coordinator=BEAM)
+    assert output.playing.keys() == {BEAM}
+    reconcile(playback, output, (KITCHEN, BEAM))
+    assert output.rooms == original and not playback.joined
+    assert output.playing.keys() == {BEAM}
+    reconcile(playback, output, (KITCHEN, EXTRA))
+    reconcile(playback, output, desired=False)
+    assert output.rooms == original and not output.playing
+    output.start.assert_called_once()
+
+
+def test_simultaneous_start_never_opens_second_stream_even_on_join_failure(monkeypatch):
+    output = SimulatedSonos()
+    playback = Playback(output)
+    both = (KITCHEN, BEAM)
+    reconcile(playback, output, both)
+    assert output.playing.keys() == {KITCHEN}
+    with monkeypatch.context() as patch:
+        patch.setattr(output, "group", Mock(side_effect=OSError))
+        reconcile(playback, output, both)
+        assert BEAM in playback.notes and not playback.joined
+        assert output.playing.keys() == {KITCHEN}
+    reconcile(playback, output, both)
+    assert playback.joined == {BEAM: KITCHEN}
+    assert output.playing.keys() == {KITCHEN}
+
+
+def test_automatic_join_respects_other_audio_and_external_changes():
+    output = SimulatedSonos()
+    playback = Playback(output)
+    reconcile(playback, output)
+    output.playing[KITCHEN] = "http://example.test/other.mp3"
+    reconcile(playback, output, (BEAM, KITCHEN))
+    assert playback.notes[KITCHEN] == "Sonos is already in use"
+    assert output.rooms[KITCHEN].coordinator == KITCHEN
+    output.playing.pop(KITCHEN)
+    reconcile(playback, output, (BEAM, KITCHEN))
+    assert playback.joined == {KITCHEN: BEAM}
+    output.playing[BEAM] = "x-sonos-htastream:tv"
+    reconcile(playback, output, desired=False)
+    assert output.rooms[KITCHEN].coordinator == BEAM
+    assert output.playing[BEAM] == "x-sonos-htastream:tv"
+
+
+def test_leader_timeout_does_not_start_a_parallel_stream(monkeypatch):
+    output = SimulatedSonos()
+    playback = Playback(output)
+    reconcile(playback, output)
+    transport = output.transport
+
+    def intermittent(room_id):
+        if room_id == BEAM:
+            raise TimeoutError
+        return transport(room_id)
+
+    monkeypatch.setattr(output, "transport", intermittent)
+    reconcile(playback, output, (KITCHEN, BEAM))
+    assert BEAM in playback.notes
+    assert output.playing.keys() == {BEAM}
+
+
+def test_existing_groups_are_never_dismantled_or_started_out_of_sync():
+    output = SimulatedSonos()
+    playback = Playback(output)
+    output.group(KITCHEN, BEAM)
+    output.rooms[EXTRA] = replace(output.rooms[EXTRA], available=True)
+    output.rooms["fourth"] = replace(output.rooms[EXTRA], id="fourth")
+    original = output.discover()
+    for _ in range(2):
+        reconcile(playback, output, (KITCHEN, EXTRA), interrupt=True)
+    assert output.rooms == original and not playback.joined
+    assert output.playing.keys() == {BEAM}
+    assert playback.notes[EXTRA] == "Separate Sonos group"
 
 
 def test_sonos_adapter_plays_local_radio_and_uses_exact_transport_ownership(monkeypatch):

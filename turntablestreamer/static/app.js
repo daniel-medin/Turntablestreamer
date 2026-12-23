@@ -15,6 +15,7 @@ const roomMessages = new Map([
   ["Speaker unavailable", "Högtalaren är inte tillgänglig"],
   ["Sonos is already in use", "Sonos spelar redan något annat"],
   ["Sonos group changed", "Uppdaterar Sonos-gruppen…"],
+  ["Separate Sonos group", "Rummet tillhör en annan grupp. Gruppera om i Sonos för att spela i synk."],
   ["Paused on Sonos", "Pausad i Sonos"],
   ["Playback changed on Sonos", "Uppspelningen ändrades i Sonos"],
   ["Playback command failed. Retrying while requested.", "Uppspelningen misslyckades. Försöker igen."],
@@ -198,7 +199,8 @@ function roomRow(room, speakers, settings, status) {
   const info = node("span", "room-info");
   const group = speakers.filter((item) => room.available && item.available &&
     item.coordinator === room.coordinator && item.id !== room.id);
-  const attributes = [room.model ? room.name : "", group.length ? "Grupperad med " + group.map((item) => item.name).join(", ") : "",
+  const attributes = [room.model ? room.name : "", room.auto_joined ? "Tillfälligt grupperad" :
+    group.length ? "Grupperad med " + group.map((item) => item.name).join(", ") : "",
     !room.available ? "Frånkopplad" : "", status.active.includes(room.id) ? "Spelar" : ""].filter(Boolean);
   info.append(node("strong", "", room.model || room.name), node("small", "", attributes.join(" · ")));
   const check = node("input");
@@ -211,7 +213,9 @@ function roomRow(room, speakers, settings, status) {
     if (check.checked) ids.add(room.id);
     else {
       ids.delete(room.id);
-      for (const member of group) ids.delete(member.id);
+      if (!room.auto_joined) {
+        for (const member of group) ids.delete(member.id);
+      }
     }
     state.settings = await api("/api/destinations", "PUT", { selected: [...ids] });
   }, check));

@@ -67,7 +67,8 @@ function drawRooms() {
   const root = byId("rooms");
   const focused = document.activeElement?.dataset.room;
   const signature = JSON.stringify(state.speakers.map((room) => [
-    room.id, room.name, room.model, room.available, room.coordinator,
+    room.id, room.name, room.model, room.available, room.coordinator, room.auto_joined,
+    state.status.notes[room.coordinator],
     state.settings.selected.includes(room.id), state.status.active.includes(room.id),
   ]));
   if (signature === root.dataset.signature) return;
@@ -89,13 +90,21 @@ function drawRooms() {
     detail.className = "detail";
     detail.textContent = state.status.active.includes(room.id) ? "Spelar" :
       !room.available ? "Frånkopplad" : selected ? "Vald" : room.model || "Sonos";
-    if (peers.length) detail.textContent += " · med " + peers.map((peer) => peer.name).join(", ");
+    if (state.status.notes[room.coordinator] === "Separate Sonos group") {
+      detail.textContent = "Annan grupp · gruppera om i Sonos";
+    } else if (room.auto_joined) {
+      detail.textContent += " · tillfälligt grupperad";
+    } else if (peers.length) {
+      detail.textContent += " · med " + peers.map((peer) => peer.name).join(", ");
+    }
     button.append(detail);
     button.addEventListener("click", () => {
       const ids = new Set(state.settings.selected);
       if (selected) {
         ids.delete(room.id);
-        for (const peer of peers) ids.delete(peer.id);
+        if (!room.auto_joined) {
+          for (const peer of peers) ids.delete(peer.id);
+        }
       } else {
         ids.add(room.id);
       }

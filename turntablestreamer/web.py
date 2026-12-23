@@ -222,10 +222,15 @@ def create_app(appliance: Appliance, maintenance: Path | None = None) -> FastAPI
     @app.put("/api/speakers/{room_id}/group", status_code=202)
     async def group(room_id: SpeakerId, body: GroupCommand):
         async with appliance.lock:
+            selected = appliance.selected_rooms(appliance.settings.selected)
             try:
                 await asyncio.to_thread(appliance.output.group, room_id, body.coordinator)
             except OUTPUT_ERRORS as exc:
                 raise output_failure(exc) from exc
+            appliance.playback.joined.pop(room_id, None)
+            if body.coordinator is None and room_id in selected and appliance.desired():
+                # Leaving a playing group is also a request to stop following it.
+                await appliance.update(selected=tuple(uid for uid in selected if uid != room_id))
             appliance.discovery_requested = True
             appliance.wake.set()
         return {"requested": True}

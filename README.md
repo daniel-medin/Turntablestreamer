@@ -22,7 +22,7 @@ The current build includes stereo metering, Sonos room selection, volume, mute a
 
 1. Put the Pi and the Sonos rooms on the same LAN. Play a record and check both phono meters. If the clipping indicator lights persistently, check the UFO202 PHONO/LINE switch and the turntable output.
 2. Open `http://<Pi-IP>/vinyl.mp3` in VLC or a browser on the same LAN and confirm audible stereo. This is the live mount Sonos uses.
-3. Select the Beam's room and use **Starta streaming**. Selecting or clearing any member of a Sonos group selects or clears the entire group. Confirm audio at the speaker and use **Stoppa streaming**. Manual start replaces the selected rooms' audio.
+3. Select the Beam's room and use **Starta streaming**. Select a standalone room while playing and check that it joins the same Sonos group. Clear that room to remove it without stopping the Beam. Use **Stoppa streaming** to end playback. Manual start replaces the selected rooms' audio.
 4. Enable **Automatisk uppspelning**. Verify that a sustained record signal starts playback and that short track gaps keep playing. The default silence timeout is 90 seconds. Then verify that long silence stops vinyl, a room already in use is left alone, and settings survive reboot.
 5. With the LAN intact, disconnect its internet uplink. Repeat playback, unplug and reconnect the UFO202, and verify recovery. For hardware sign-off, record the Pi OS, Beam firmware, sample rate, stereo result and end-to-end delay for each tested format.
 
@@ -79,6 +79,8 @@ Choose the AirPlay destinations on the dashboard. AirPlay starts on demand by de
 The separate Tizen app supports remote navigation, stereo input meters, Sonos room selection, play and stop, and the Pi's live MP3 stream through the TV's audio output. The Pi remains the Sonos playback controller while another TV app is open.
 
 Under **Sonos-volym**, use up and down to choose a selected room, left and right to adjust its volume, and OK to mute or unmute it. Back returns to the playback controls. Each room has an independent level even when grouped.
+
+The TV and web dashboard select an existing Sonos group together. Extra standalone rooms join the playing group temporarily. Select a room marked **Tillfälligt grupperad** again to remove just that room. Stopping vinyl releases temporary members while the player still controls the stream. Selected rooms remain saved for the next record. If two existing groups are selected, combine them in Sonos first. TV audio and AirPlay use separate playback clocks.
 
 If the Beam switches to TV audio or Sonos pauses playback, choose **Starta i alla valda rum** to resume vinyl in all selected rooms. This replaces any other audio playing there.
 

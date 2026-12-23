@@ -55,7 +55,7 @@ class SpeakerOutput(Protocol):
     def start(self, room_id: str, uri: str) -> None: ...
     def stop(self, room_id: str, uri: str) -> None: ...
     def adjust(self, room_id: str, volume: int | None, mute: bool | None) -> Room: ...
-    def group(self, room_id: str, coordinator_id: str | None) -> None: ...
+    def group(self, room_id: str, coordinator_id: str | None, *, expected_coordinator: str | None = None) -> None: ...
 
 
 class Sonos:
@@ -138,23 +138,22 @@ class Sonos:
         self.rooms[room.id] = room
         return room
 
-    def group(self, room_id: str, coordinator_id: str | None) -> None:
+    def group(self, room_id: str, coordinator_id: str | None, *, expected_coordinator: str | None = None) -> None:
         speaker = self._player(room_id)
         group = speaker.group
         if group is None:
             raise SpeakerError("The Sonos group is unavailable")
+        if expected_coordinator is not None and group.coordinator.uid != expected_coordinator:
+            raise SpeakerError("The Sonos group changed")
         if coordinator_id is None:
             speaker.unjoin()
             return
-        lead = self._player(coordinator_id)
-        if group.coordinator.uid == lead.uid:
+        if group.coordinator.uid == coordinator_id:
             return
         if group.coordinator.uid == room_id and sum(member.is_visible for member in group.members) > 1:
             raise SpeakerError("Ungroup this coordinator's rooms before moving it")
-        destination = lead.group
-        if destination is None:
-            raise SpeakerError("The destination group is unavailable")
-        speaker.join(destination.coordinator)
+        lead, _ = self._coordinator(coordinator_id)
+        speaker.join(lead)
 
 
 class SimulatedSonos:
@@ -196,9 +195,13 @@ class SimulatedSonos:
         self.rooms[room_id] = room
         return room
 
-    def group(self, room_id: str, coordinator_id: str | None) -> None:
+    def group(self, room_id: str, coordinator_id: str | None, *, expected_coordinator: str | None = None) -> None:
         room = self._room(room_id)
+        if expected_coordinator is not None and room.coordinator != expected_coordinator:
+            raise SpeakerError("The Sonos group changed")
         destination = self._room(coordinator_id).coordinator if coordinator_id else room.id
+        if coordinator_id and destination != coordinator_id:
+            raise SpeakerError("The destination group changed")
         if room.id == room.coordinator and destination != room.id:
             if any(other.id != room.id and other.coordinator == room.id for other in self.rooms.values()):
                 raise SpeakerError("Ungroup this coordinator's rooms before moving it")

@@ -122,7 +122,7 @@ class Appliance:
         groups = {room.coordinator for room in self.rooms.values()
                   if room.available and room.id in selected}
         members = (room.id for room in self.rooms.values()
-                   if room.available and room.coordinator in groups)
+                   if room.available and room.coordinator in groups and room.id not in self.playback.joined)
         return tuple(dict.fromkeys((*selected, *members)))
 
     async def reconcile(self) -> None:
@@ -132,11 +132,15 @@ class Appliance:
         resume = self.resume_requested and self.audio.ready and bool(self.rooms)
         if resume:
             self.resume_requested = False
+        previous_group = self.playback.joined.copy()
         await asyncio.to_thread(
             self.playback.reconcile, self.rooms, self.settings.selected,
             desired=desired, ready=self.audio.ready,
             interrupt=self.manual or self.settings.automatic.allow_interrupt, resume=resume,
         )
+        if previous_group != self.playback.joined:
+            self.discovery_requested = True
+            self.wake.set()
         if self.airplay:
             airplay_allowed = self.manual or self.settings.automatic.airplay_enabled
             targets = self.settings.selected_airplay if desired and airplay_allowed and self.audio.capturing else ()
@@ -175,7 +179,10 @@ class Appliance:
         return {
             "status": self.status(),
             "settings": settings,
-            "speakers": sorted((asdict(room) for room in self.rooms.values()), key=lambda room: room["name"]),
+            "speakers": [
+                {**asdict(room), "auto_joined": self.playback.joined.get(room.id) == room.coordinator}
+                for room in sorted(self.rooms.values(), key=lambda room: room.name)
+            ],
             "airplay": None if self.airplay is None else {
                 "online": self.airplay.online, "outputs": self.airplay.outputs,
             },
