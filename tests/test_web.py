@@ -110,6 +110,21 @@ def test_added_room_can_be_deselected_without_stopping_the_record(tmp_path):
         assert state()["status"]["active"] == ["sim-living"]
 
 
+def test_vinyl_eq_is_scoped_validated_and_persistent(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    eq = {"enabled": True, "gains_db": [-12, 1, 2.5, 12]}
+    with make_client(store) as client:
+        before = client.get("/api/state").json()["settings"]
+        assert not before["vinyl_eq"]["enabled"]
+        for invalid in ([0] * 5, [0] * 3, [0, 0, 0, 12.5], [0, 0.1, 0, 0], [0, False, 0, 0]):
+            response = client.put("/api/vinyl-eq", json=eq | {"gains_db": invalid}, headers=HEADERS)
+            assert response.status_code == 422
+        assert client.put("/api/vinyl-eq", json=eq | {"audio": {}}, headers=HEADERS).status_code == 422
+        assert client.put("/api/vinyl-eq", json=eq, headers=HEADERS).json() == eq
+        assert client.get("/api/state").json()["settings"] == before | {"vinyl_eq": eq}
+    assert store.load().vinyl_eq.model_dump(mode="json") == eq
+
+
 def test_cross_origin_control_and_websocket_rejected(tmp_path):
     with make_client(SettingsStore(tmp_path / "settings.json")) as client:
         assert client.put("/api/automatic", json={"start": False}).status_code == 403

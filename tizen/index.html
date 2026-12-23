@@ -39,11 +39,26 @@
         <audio id="audio" preload="none"></audio>
       </div>
 
-      <section class="outputs" aria-labelledby="outputs-heading">
-        <h2 id="outputs-heading">Sonos-rum</h2>
-        <p id="group-hint" class="hint" hidden>Extra rum spelar i synk. Välj ett tillfälligt rum igen för att ta bort det.</p>
-        <div id="rooms"></div>
-      </section>
+      <div>
+        <section class="outputs" aria-labelledby="outputs-heading">
+          <h2 id="outputs-heading">Sonos-rum</h2>
+          <p id="group-hint" class="hint" hidden>Välj ett tillfälligt rum igen för att ta bort det.</p>
+          <div id="rooms"></div>
+        </section>
+        <section id="eq-panel" aria-labelledby="eq-heading" hidden>
+          <div class="section-head">
+            <h2 id="eq-heading">Vinyl-EQ</h2>
+            <span id="eq-status" role="status"></span>
+            <button type="button" id="eq-toggle" aria-pressed="false">EQ av</button>
+            <button type="button" id="eq-reset">Nollställ</button>
+          </div>
+          <div id="eq-bank">
+            <div class="eq-scale" aria-hidden="true"><span>+12</span><span>0</span><span>−12</span></div>
+            <div id="eq-sliders"></div>
+          </div>
+          <p class="hint">← → Band　 ↑ ↓ Justera 0,5 dB　 OK Nollställ band</p>
+        </section>
+      </div>
     </div>
     <p id="message" role="status"></p>
   </main>

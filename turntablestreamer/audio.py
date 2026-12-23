@@ -5,7 +5,7 @@ import time
 from dataclasses import asdict
 from typing import Callable
 
-from .config import AudioSettings, AutomaticSettings
+from .config import AudioSettings, AutomaticSettings, VinylEQ
 from .signal import Meter, SignalDetector
 from .streaming import Icecast, stop_process
 
@@ -29,6 +29,7 @@ class AudioEngine:
         self.tap = tap
         self.task: asyncio.Task | None = None
         self.audio = AudioSettings()
+        self.vinyl_eq = VinylEQ()
         self.automatic = AutomaticSettings()
         self.capturing = False
         self.ready = False
@@ -38,7 +39,9 @@ class AudioEngine:
         self.detector = SignalDetector()
         self.simulated_input = True
 
-    async def configure(self, audio: AudioSettings, automatic: AutomaticSettings) -> None:
+    async def configure(self, audio: AudioSettings, automatic: AutomaticSettings,
+                        vinyl_eq: VinylEQ = VinylEQ()) -> None:
+        self.vinyl_eq = vinyl_eq
         if self.automatic != automatic:
             self.detector = SignalDetector()
         self.automatic = automatic
@@ -78,6 +81,8 @@ class AudioEngine:
         }
 
     async def _run(self) -> None:
+        from .tone import ToneControl
+
         assert self.icecast is not None
         outputs = [(self.icecast, self.set_ready)]
         if self.audio.lossless_enabled:
@@ -89,6 +94,7 @@ class AudioEngine:
             publishers = []
             failure = None
             try:
+                tone = ToneControl(self.audio.sample_rate)
                 process = await asyncio.create_subprocess_exec(
                     *capture_command(self.audio), stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
@@ -107,6 +113,7 @@ class AudioEngine:
                     channels = self.meter.update(block, time.monotonic())
                     self.detector.update(max(channel.rms for channel in channels),
                                          frames / self.audio.sample_rate, self.automatic)
+                    block = tone.process(block, self.vinyl_eq)
                     for queue in queues:
                         if queue.full():
                             queue.get_nowait()

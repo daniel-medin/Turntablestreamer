@@ -50,6 +50,17 @@ Fetch the updated source, then run `sudo bash scripts/update.sh` from its root. 
 
 Open **Inställningar → Parametrisk EQ** to configure five peak filters. Each band has a center frequency, gain and Q. The headroom setting reduces the signal before equalization. Keep enough headroom when applying boosts. Saving a change to the audio configuration briefly restarts the stream.
 
+The TV's **Vinyl-EQ** is an independent four-band stage before the web EQ. Both affect all vinyl outputs. Use left and right on a slider to change bands and up and down to change gain in 0.5 dB steps (±12 dB). Adjusting a slider enables EQ. OK resets that band, **Nollställ** resets all four and **EQ av/på** bypasses or restores the saved curve. Back returns to the EQ buttons. Changes are saved on the Pi without restarting the stream. Playback buffers can delay the audible result.
+
+| TV band | Frequency | Filter |
+|---|---:|---|
+| Lo | 80 Hz | Low shelf, S = 1 |
+| Mid | 1 kHz | Peak, Q = 1.0 |
+| HiMid | 3.5 kHz | Peak, Q = 1.2 |
+| Hight | 8 kHz | High shelf, S = 1 |
+
+These are fixed tone controls. The 80 Hz and 8 kHz labels mark shelf midpoints. Positive settings automatically reserve headroom for the combined boost, so the overall volume can drop. For TV upgrades, refresh the Pi's Nginx template as well as the Python package to enable the scoped `/tv-api/vinyl-eq` route.
+
 Enable the optional FLAC stream under **Ljud** to listen at `http://<Pi-IP>/vinyl.oga` with an Ogg FLAC-capable client such as VLC. It preserves the captured sample rate and stereo. Turntablestreamer uses the MP3 mount for direct Sonos playback.
 
 ### Optional AirPlay with OwnTone

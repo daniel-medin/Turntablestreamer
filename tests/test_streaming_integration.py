@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from turntablestreamer import audio as capture
-from turntablestreamer.config import AudioSettings, AutomaticSettings
+from turntablestreamer.config import AudioSettings, AutomaticSettings, VinylEQ
 from turntablestreamer.streaming import FLAC_MOUNT, MOUNT, Icecast, stop_process
 
 
@@ -74,6 +74,11 @@ while True:
                 assert engine.ready and engine.lossless_ready, log_path.read_text(errors="replace")
                 pcm_levels = engine.status()["meters"]
                 assert pcm_levels[0]["rms"] > pcm_levels[1]["rms"] + 8
+                capture_task = engine.task
+                await engine.configure(settings, AutomaticSettings(), VinylEQ(enabled=True, gains_db=(1, 2, -3, 1)))
+                await asyncio.sleep(0.25)
+                assert engine.task is capture_task and engine.ready and engine.lossless_ready
+                assert engine.status()["meters"][0]["rms"] == pytest.approx(pcm_levels[0]["rms"], abs=0.01)
                 return await asyncio.gather(
                     asyncio.to_thread(read_stream, MOUNT, "audio/mpeg"),
                     asyncio.to_thread(read_stream, FLAC_MOUNT, "application/ogg"),

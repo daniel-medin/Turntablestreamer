@@ -194,6 +194,97 @@ async function sendLevel(id) {
   }
 }
 
+const eqBands = [["Lo", "80 Hz"], ["Mid", "1 kHz"], ["HiMid", "3,5 kHz"], ["Hight", "8 kHz"]];
+let pendingEQ;
+let eqTimer;
+let savingEQ = false;
+const sliders = eqBands.map(([name, hz], index) => {
+  const slider = document.createElement("button");
+  slider.type = "button";
+  slider.className = "eq-slider";
+  slider.dataset.band = index;
+  slider.setAttribute("role", "slider");
+  slider.setAttribute("aria-orientation", "vertical");
+  slider.setAttribute("aria-valuemin", "-12");
+  slider.setAttribute("aria-valuemax", "12");
+  slider.setAttribute("aria-label", name + " " + hz);
+  slider.innerHTML = '<span class="eq-db"></span><span class="eq-rail"><span class="eq-fill"></span><span class="eq-thumb"></span></span><strong></strong><span class="eq-hz"></span>';
+  slider.querySelector("strong").textContent = name;
+  slider.querySelector(".eq-hz").textContent = hz;
+  slider.addEventListener("click", () => adjustBand(index, 0));
+  byId("eq-sliders").append(slider);
+  return slider;
+});
+
+function drawEQ() {
+  const eq = pendingEQ || state.settings.vinyl_eq;
+  byId("eq-panel").hidden = !eq;
+  if (!eq) return;
+  byId("eq-panel").classList.toggle("bypass", !eq.enabled);
+  byId("eq-toggle").setAttribute("aria-pressed", String(eq.enabled));
+  byId("eq-toggle").textContent = eq.enabled ? "EQ på" : "EQ av";
+  sliders.forEach((slider, i) => {
+    const gain = eq.gains_db[i];
+    const label = (gain > 0 ? "+" : "") + db.format(gain) + " dB";
+    const position = 50 - gain * 100 / 24;
+    slider.setAttribute("aria-valuenow", gain);
+    slider.setAttribute("aria-valuetext", label);
+    slider.querySelector(".eq-db").textContent = label;
+    slider.querySelector(".eq-thumb").style.top = position + "%";
+    const fill = slider.querySelector(".eq-fill");
+    fill.style.top = Math.min(50, position) + "%";
+    fill.style.height = Math.abs(position - 50) + "%";
+  });
+}
+
+function editEQ(edit) {
+  if (byId("connection").className !== "online") return;
+  const current = pendingEQ || state.settings.vinyl_eq;
+  const next = { enabled: current.enabled, gains_db: [...current.gains_db] };
+  edit(next);
+  pendingEQ = next;
+  byId("eq-status").className = "";
+  byId("eq-status").textContent = "Sparar…";
+  drawEQ();
+  clearTimeout(eqTimer);
+  eqTimer = setTimeout(saveEQ, 250);
+}
+
+async function saveEQ() {
+  if (savingEQ || !pendingEQ) return;
+  savingEQ = true;
+  const target = pendingEQ;
+  try {
+    const saved = await request("vinyl-eq", "PUT", target);
+    revision++;
+    state.settings.vinyl_eq = saved;
+    if (pendingEQ === target) {
+      pendingEQ = undefined;
+      byId("eq-status").textContent = "";
+    }
+  } catch (error) {
+    if (pendingEQ === target) {
+      pendingEQ = undefined;
+      byId("eq-status").className = "error";
+      byId("eq-status").textContent = "Kunde inte spara EQ";
+    }
+  } finally {
+    savingEQ = false;
+    drawEQ();
+    if (pendingEQ) void saveEQ();
+  }
+}
+
+function adjustBand(index, step) {
+  editEQ((eq) => {
+    eq.gains_db[index] = step ? Math.max(-12, Math.min(12, eq.gains_db[index] + step)) : 0;
+    if (step) eq.enabled = true;
+  });
+}
+
+byId("eq-toggle").addEventListener("click", () => editEQ((eq) => { eq.enabled = !eq.enabled; }));
+byId("eq-reset").addEventListener("click", () => editEQ((eq) => eq.gains_db.fill(0)));
+
 function paint() {
   const { status, settings } = state;
   const opening = byId("dashboard").hidden;
@@ -240,6 +331,7 @@ function paint() {
   paintAudio();
   drawRooms();
   drawVolumes();
+  drawEQ();
   if (opening) document.querySelector("#dashboard button:enabled")?.focus();
 }
 
@@ -316,6 +408,7 @@ byId("tv-play").addEventListener("click", () => {
 audio.addEventListener("playing", () => clearTimeout(audioTimeout));
 audio.addEventListener("error", audioFailed);
 document.addEventListener("visibilitychange", () => {
+  if (document.hidden) void saveEQ();
   if (document.hidden && playingTV) stopAudio();
   if (!document.hidden) void refresh();
 });
@@ -325,7 +418,8 @@ document.addEventListener("keydown", (event) => {
   const active = document.activeElement;
   if (event.keyCode === 10009 || event.key === "Escape") {
     event.preventDefault();
-    if (active.dataset.volume) document.querySelector(".actions button:enabled")?.focus();
+    if (active.dataset.band !== undefined) byId("eq-toggle").focus();
+    else if (active.dataset.volume || active.closest("#eq-panel")) document.querySelector(".actions button:enabled")?.focus();
     else if (playingTV) stopAudio();
     else if (typeof tizen !== "undefined") tizen.application.getCurrentApplication().exit();
     return;
@@ -337,6 +431,18 @@ document.addEventListener("keydown", (event) => {
   }
   const direction = directions[event.keyCode];
   if (!direction) return;
+  if (active.dataset.band !== undefined) {
+    event.preventDefault();
+    const index = Number(active.dataset.band);
+    if (direction[1]) adjustBand(index, -direction[1] * 0.5);
+    else (sliders[index + direction[0]] || byId(direction[0] < 0 ? "eq-toggle" : "eq-reset")).focus();
+    return;
+  }
+  if (direction[1] === 1 && active.closest("#eq-panel")) {
+    event.preventDefault();
+    sliders[active.id === "eq-toggle" ? 0 : 3].focus();
+    return;
+  }
   if (active.dataset.volume && direction[0]) {
     event.preventDefault();
     adjustLevel(active.dataset.volume, direction[0]);

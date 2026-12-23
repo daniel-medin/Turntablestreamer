@@ -18,7 +18,7 @@ from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.websockets import WebSocketState
 
-from .config import AudioSettings, AutomaticSettings, SettingsModel, SpeakerId
+from .config import AudioSettings, AutomaticSettings, SettingsModel, SpeakerId, VinylEQ
 from .airplay import API_ERRORS
 from .runtime import Appliance
 from .speakers import OUTPUT_ERRORS, SpeakerError
@@ -162,6 +162,11 @@ def create_app(appliance: Appliance, maintenance: Path | None = None) -> FastAPI
     async def settings(body: AudioConfiguration):
         async with appliance.lock:
             return await appliance.update(audio=body.audio, automatic=body.automatic)
+
+    @app.put("/api/vinyl-eq")
+    async def vinyl_eq(body: VinylEQ):
+        async with appliance.lock:
+            return (await appliance.update(vinyl_eq=body)).vinyl_eq
 
     @app.put("/api/automatic")
     async def automatic(body: PlaybackCommand):

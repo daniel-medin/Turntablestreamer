@@ -25,6 +25,14 @@ class EqualizerSettings(SettingsModel):
     )
 
 
+ToneGain = Annotated[float, Field(strict=True, ge=-12, le=12, multiple_of=0.5)]
+
+
+class VinylEQ(SettingsModel):
+    enabled: bool = Field(default=False, strict=True)
+    gains_db: tuple[ToneGain, ToneGain, ToneGain, ToneGain] = (0, 0, 0, 0)
+
+
 class AudioSettings(SettingsModel):
     device: str = Field(default="hw:CARD=CODEC,DEV=0", pattern=r"^[a-zA-Z0-9_][a-zA-Z0-9_:=,.-]{0,127}$")
     sample_rate: Literal[32000, 44100, 48000] = 48000
@@ -53,6 +61,7 @@ SpeakerId = Annotated[str, Field(min_length=1, max_length=80)]
 
 class Settings(SettingsModel):
     audio: AudioSettings = AudioSettings()
+    vinyl_eq: VinylEQ = VinylEQ()
     automatic: AutomaticSettings = AutomaticSettings()
     selected: tuple[SpeakerId, ...] = Field(default=(), max_length=32)
     selected_airplay: tuple[SpeakerId, ...] = Field(default=(), max_length=32)

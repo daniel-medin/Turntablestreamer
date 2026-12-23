@@ -24,6 +24,8 @@ release=$(mktemp -d "$base/releases/release.XXXXXXXX")
 chmod 0755 "$release"
 python3 -m venv "$release/venv"
 "$release/venv/bin/python" -m pip install "$repo"
+# Check the native DSP dependencies before interrupting the running stream.
+(cd "$release" && "$release/venv/bin/python" -c 'from turntablestreamer.tone import ToneControl')
 ln -sfn "$release" "$base/next"
 mv -Tf "$base/next" "$base/current"
 

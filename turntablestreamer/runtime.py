@@ -52,7 +52,7 @@ class Appliance:
 
     async def open(self) -> None:
         logging.getLogger("turntablestreamer").addHandler(self.logs)
-        await self.audio.configure(self.settings.audio, self.settings.automatic)
+        await self.audio.configure(self.settings.audio, self.settings.automatic, self.settings.vinyl_eq)
         self.background = asyncio.create_task(self._supervise())
 
     async def close(self) -> None:
@@ -76,7 +76,7 @@ class Appliance:
             self.settings = new_settings
             if not self.has_destinations():
                 self.manual = self.resume_requested = False
-            await self.audio.configure(new_settings.audio, new_settings.automatic)
+            await self.audio.configure(new_settings.audio, new_settings.automatic, new_settings.vinyl_eq)
             self.wake.set()
         return self.settings
 
