@@ -1,6 +1,7 @@
 """Live stereo tone controls between the raw meter and the output queues."""
 
 import math
+from collections import deque
 
 import numpy as np
 from scipy.signal import sosfilt
@@ -9,7 +10,7 @@ from .config import VinylEQ
 
 
 class EndAlert:
-    """Mix a single stereo cue after one minute of quiet phono input."""
+    """Detect the runout from raw levels and mix reminders into the shared stream."""
 
     def __init__(self, rate: int):
         self.rate = rate
@@ -23,37 +24,84 @@ class EndAlert:
         self.reset()
 
     def reset(self):
-        self.music = self.quiet = self.remaining = 0
+        self.levels = deque(maxlen=8 * 20)  # 8 seconds of 50 ms RMS readings
+        self.music = deque(maxlen=20)       # one median per second of music
+        self.frames = self.elapsed = self.candidate = 0
         self.offset = len(self.cue)
 
     @property
     def pending(self) -> bool:
-        # Keep automatic playback alive through the receiver's audio buffer.
-        return self.music >= self.rate // 2 or self.remaining > 0
+        # Keep an existing automatic session alive through every reminder.
+        return self.elapsed > 0
+
+    @property
+    def next_beep(self) -> int | None:
+        if not self.pending:
+            return None
+        return 60 - self.elapsed if self.elapsed < 60 else 30 - self.elapsed % 30
+
+    def _repeats(self) -> bool:
+        # Compare the level envelope one revolution apart. At 20 Hz the
+        # periods are 36 readings (33⅓ rpm) and 26⅔ readings (45 rpm).
+        if len(self.levels) < self.levels.maxlen:
+            return False
+        envelope = np.asarray(self.levels, dtype=float)
+        # Spread narrow clicks over a neighbouring bin for fractional periods.
+        envelope = np.convolve(envelope, [0.25, 0.5, 0.25], mode="valid")
+        envelope -= envelope.mean()
+        energy = envelope @ envelope
+        if energy < len(envelope):  # less than 1 dB of variation
+            return False
+        return any(envelope[lag:] @ envelope[:-lag] > 0.55 * energy
+                   for lag in (36, 27, 26))
+
+    def _observe_second(self) -> None:
+        readings = list(self.levels)
+        # Near the measured idle floor, allow an isolated stylus lift click.
+        if len(readings) == self.levels.maxlen and sum(db > -66 for db in readings) <= 2:
+            self.reset()
+            return
+        window = sorted(readings[-20:])
+        median = window[10]
+        drop = 0.0
+        if len(self.music) >= 2:
+            reference = sorted(self.music)[len(self.music) * 3 // 4]
+            drop = reference - median
+            # Ignore isolated pops. A noisy groove needs less level separation
+            # if its pattern repeats, or the background stays very even.
+            steady = window[15] - window[5] < 4
+            quiet = drop >= 15 or (drop >= 9 and steady)
+            periodic = not quiet and drop >= 5 and self._repeats()
+            if quiet or periodic:
+                # Count the quieter turns used to confirm the repeating pattern.
+                self.elapsed += 1 + (self.candidate if periodic else 0)
+                self.candidate = 0
+                if self.elapsed >= 60 and self.elapsed % 30 == 0:
+                    self.offset = 0
+                return
+        self.candidate = min(7, self.candidate + 1) if drop >= 5 else 0
+        self.elapsed = 0
+        self.offset = len(self.cue)
+        if median >= -48 and self.candidate in (0, 7):
+            self.music.append(median)
 
     def process(self, block: bytes, level: float, enabled: bool) -> bytes:
         frames = len(block) // 4
         if not enabled:
-            self.reset()
+            if self.levels:
+                self.reset()
             return block
-        if level >= -30:
-            self.quiet = self.remaining = 0
-            self.offset = len(self.cue)
-            self.music = min(self.rate, self.music + frames)
+        self.levels.append(level)
+        self.frames += frames
+        # Start each reminder on the block following the full interval.
+        start = self.offset
+        self.offset = min(len(self.cue), start + frames)
+        if self.frames >= self.rate:
+            self.frames -= self.rate
+            self._observe_second()
+        if start >= len(self.cue):
             return block
-        if self.music < self.rate // 2:
-            self.music = 0
-        elif self.quiet < 60 * self.rate:
-            self.quiet += frames
-            return block
-        else:
-            self.music = self.quiet = self.offset = 0
-            self.remaining = 6 * self.rate
-        self.remaining = max(0, self.remaining - frames)
-        if self.offset >= len(self.cue):
-            return block
-        samples = self.cue[self.offset:self.offset + frames]
-        self.offset += len(samples)
+        samples = self.cue[start:start + frames]
         stereo = np.frombuffer(block, dtype="<i2").reshape(-1, 2).astype(np.int32)
         stereo[:len(samples)] += samples[:, None]
         return stereo.clip(-32768, 32767).astype("<i2").tobytes()

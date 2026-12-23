@@ -309,6 +309,9 @@ function paint() {
   alertButton.hidden = typeof settings.end_alert !== "boolean";
   alertButton.setAttribute("aria-pressed", String(settings.end_alert));
   byId("alert-state").textContent = settings.end_alert ? "På" : "Av";
+  byId("alert-detail").textContent = settings.end_alert && status.next_beep_seconds != null &&
+    status.next_beep_seconds <= 50 ? "Nästa tre pip om " + status.next_beep_seconds + " s" :
+    "Efter 1 min · sedan var 30:e sekund";
   sonos.disabled = !settings.selected.length && !status.desired;
   sonos.textContent = status.desired ? "Stoppa streaming" : "Starta Sonos";
   const blocked = ["Sonos is already in use", "Playback changed on Sonos", "Paused on Sonos"];

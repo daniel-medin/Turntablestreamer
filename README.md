@@ -119,7 +119,7 @@ python tizen/build.py --server http://turntablestreamer.local --credential-file 
 cd ~/turntablestreamer-private/build
 sdb devices
 stage=$(mktemp -d)
-python -m zipfile -e Turntablestreamer-1.4.0.wgt "$stage"
+python -m zipfile -e Turntablestreamer-1.5.0.wgt "$stage"
 tizen package -t wgt -s YOUR_CERTIFICATE_PROFILE -- "$stage"
 tizen install -t YOUR_TV_TARGET -n Turntablestreamer.wgt -- "$stage"
 ```
@@ -146,9 +146,11 @@ To resume vinyl manually, choose **Starta i alla valda rum**. This replaces the 
 
 ## End-of-side alert
 
-**Tre pip vid skivslut** is on by default. Change it below the room volumes in Tizen 1.4.0 or on **Översikt** in the browser. The Pi saves one setting for both interfaces. Neither needs to stay open.
+**Tre pip vid skivslut** is on by default. Change it below the room volumes in Tizen or on **Översikt** in the browser. The Pi saves one setting for both interfaces. Neither needs to stay open.
 
-After music reaches −30 dBFS for half a second, the Pi waits for both input channels to stay below −30 dBFS RMS for a full minute. It then plays three short beeps once through the vinyl stream. Music returning resets the timer. The alert uses the raw phono signal, so a very quiet passage can also trigger it. Automatic playback waits for the beeps and a short buffer allowance if its stop timer would expire earlier. You can still stop manually at any time.
+The Pi learns the level of the music and looks for a quieter groove. It ignores brief pops and checks for noise repeating once per turn at 33⅓ or 45 rpm. After a minute of likely runout, you hear **three short beeps every 30 seconds** through the vinyl stream. Both dashboards show the countdown. Automatic playback stays active during reminders.
+
+Play the next side, lift the stylus, stop streaming or switch off the alert to silence it. The detector infers a lifted stylus from about eight seconds near the idle input level. Audio alone cannot reliably distinguish a silent groove from a lifted stylus. Unusually quiet passages, loud or irregular runouts and high background hum can also affect detection.
 
 ## Audio settings
 

@@ -75,6 +75,8 @@ function drawStatus(status) {
   badge.textContent = connected ? "Online" : "Frånkopplad";
   byId("signal").textContent = status.signal ? "Signal detekterad" : "Väntar på signal";
   byId("signal").classList.toggle("live", status.signal);
+  byId("alert-detail").textContent = status.next_beep_seconds != null && status.next_beep_seconds <= 50 ?
+    "Nästa tre pip om " + status.next_beep_seconds + " s" : "Efter 1 min · sedan var 30:e sekund";
   byId("device").textContent = status.device;
   byId("input-error").hidden = !status.input_error;
   byId("input-error").textContent = status.input_error ? "Ingen ljudingång. Kontrollera ALSA-enheten och USB-anslutningen." : "";

@@ -158,6 +158,8 @@ class Appliance:
         self.auto_hold = not start
         if start:
             self.playback.new_session()
+        elif self.audio.alert:
+            self.audio.alert.reset()
         self.wake.set()
 
     def status(self) -> dict:
