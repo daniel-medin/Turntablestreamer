@@ -100,7 +100,7 @@ The [tizen directory](tizen/) includes the HTML, CSS, JavaScript, icon, manifest
 
 ### Build and install a private widget
 
-1. On the Pi, set a unique ASCII password for the dedicated TV account. The Nginx configuration limits this account to playback status, room selection, play and stop, volume, mute and vinyl EQ.
+1. On the Pi, set a unique ASCII password for the dedicated TV account. The Nginx configuration limits this account to playback status, room selection, play and stop, volume, mute, vinyl EQ and the end-of-side alert.
 
 ```bash
 sudo htpasswd -B /etc/turntablestreamer/tv-htpasswd tv
@@ -119,7 +119,7 @@ python tizen/build.py --server http://turntablestreamer.local --credential-file 
 cd ~/turntablestreamer-private/build
 sdb devices
 stage=$(mktemp -d)
-python -m zipfile -e Turntablestreamer-1.3.0.wgt "$stage"
+python -m zipfile -e Turntablestreamer-1.4.0.wgt "$stage"
 tizen package -t wgt -s YOUR_CERTIFICATE_PROFILE -- "$stage"
 tizen install -t YOUR_TV_TARGET -n Turntablestreamer.wgt -- "$stage"
 ```
@@ -135,11 +135,20 @@ Use the signed filename printed by the packaging command if it differs. Launch *
 | Sonos-rum | OK | Select or clear a room |
 | Sonos-volym | ↑ ↓ then ← → | Choose a room and adjust volume |
 | Sonos-volym | OK | Mute or unmute that room |
+| Tre pip vid skivslut | OK | Toggle the end-of-side alert |
 | Vinyl-EQ | ← → then ↑ ↓ | Choose a band and adjust gain in 0.5 dB steps, up to ±12 dB |
 | Vinyl-EQ | OK | Reset the focused band |
 | Vinyl-EQ | Back | Return to the EQ buttons |
 
-If HDMI takes over the Beam, choose **Starta i alla valda rum** to resume vinyl in the selected rooms. This replaces their current audio.
+If a soundbar switches to TV audio within three seconds of an in-app volume change on the group coordinator, the Pi tries to resume vinyl once. This requires an unchanged group that was playing the Pi's stream immediately before the adjustment. There may be a short gap while Sonos buffers the stream. TV autoplay stays enabled if you had it on.
+
+To resume vinyl manually, choose **Starta i alla valda rum**. This replaces the current audio in the selected rooms.
+
+## End-of-side alert
+
+**Tre pip vid skivslut** is on by default. Change it below the room volumes in Tizen 1.4.0 or on **Översikt** in the browser. The Pi saves one setting for both interfaces. Neither needs to stay open.
+
+After music reaches −30 dBFS for half a second, the Pi waits for both input channels to stay below −30 dBFS RMS for a full minute. It then plays three short beeps once through the vinyl stream. Music returning resets the timer. The alert uses the raw phono signal, so a very quiet passage can also trigger it. Automatic playback waits for the beeps and a short buffer allowance if its stop timer would expire earlier. You can still stop manually at any time.
 
 ## Audio settings
 
@@ -152,7 +161,7 @@ The TV's **Vinyl-EQ** works on the Pi before the web EQ. Both affect all vinyl o
 | HiMid | 3.5 kHz | Peak, Q = 1.2 |
 | Hight | 8 kHz | High shelf, S = 1 |
 
-The outer frequencies mark shelf midpoints. Positive settings reserve headroom for the combined boost, so the overall volume can drop.
+The outer frequencies mark shelf midpoints. At ordinary levels, boosting bass or treble leaves the midrange level intact. A stereo limiter briefly reduces both channels together when boosted peaks approach full scale.
 
 In the browser, open **Inställningar → Parametrisk EQ** to configure five peak filters with frequency, gain and Q. The headroom setting reduces the signal before equalization. Saving changes to the browser's audio configuration briefly restarts the stream.
 
@@ -209,7 +218,7 @@ git pull --ff-only
 sudo bash scripts/update.sh
 ```
 
-The updater creates a separate Python environment and restores the previous release if the new HTTP process fails its health check. Rerun `sudo bash scripts/install.sh` to refresh systemd units, Nginx routes or Icecast configuration. This also enables the TV EQ route when upgrading older installs.
+The updater creates a separate Python environment and restores the previous release if the new HTTP process fails its health check. Rerun `sudo bash scripts/install.sh` to refresh systemd units, Nginx routes or Icecast configuration. Upgrading from a version before Tizen 1.4.0 requires refreshing the Nginx routes for the TV alert switch.
 
 Use `sudo bash scripts/uninstall.sh` to remove the application and its service definitions. Adding `--purge` deletes saved settings, credentials and logs. Shared OS packages remain installed.
 

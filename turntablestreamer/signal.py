@@ -57,11 +57,11 @@ class SignalDetector:
         self._above = 0.0
         self._below = 0.0
 
-    def update(self, level: float, seconds: float, settings: AutomaticSettings) -> bool:
+    def update(self, level: float, seconds: float, settings: AutomaticSettings, *, hold: bool = False) -> bool:
         if self.present:
             release = settings.threshold_db - settings.hysteresis_db
             self._below = self._below + seconds if level < release else 0
-            if self._below >= settings.silence_seconds:
+            if self._below >= settings.silence_seconds and not hold:
                 self.present = False
                 self._above = 0
         else:

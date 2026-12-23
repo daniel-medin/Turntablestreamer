@@ -1,6 +1,7 @@
 from dataclasses import replace
 from unittest.mock import Mock
 
+import pytest
 import soco
 
 from turntablestreamer.playback import Playback
@@ -13,6 +14,76 @@ EXTRA = "sim-study"
 
 def reconcile(playback, output, selected=(BEAM,), *, desired=True, ready=True, interrupt=False):
     playback.reconcile(output.discover(), selected, desired=desired, ready=ready, interrupt=interrupt)
+
+
+TV = "x-sonos-htastream:beam:spdif"
+
+
+def playing_group():
+    output = SimulatedSonos()
+    output.group(KITCHEN, BEAM)
+    playback = Playback(output)
+    reconcile(playback, output)
+    reconcile(playback, output)
+    return playback, output
+
+
+def test_volume_recovers_once_if_tv_takes_over_during_adjustment():
+    playback, output = playing_group()
+    vinyl = output.playing[BEAM]
+    kitchen = output.rooms[KITCHEN]
+    playback.adjust(BEAM, 28, None)
+    reconcile(playback, output)
+    output.playing[BEAM] = TV
+    playback.adjust(BEAM, 27, None)  # repeated arrow while the TV is taking over
+    reconcile(playback, output)
+    assert output.playing == {BEAM: vinyl}
+    assert output.rooms[BEAM].volume == 27 and not output.rooms[BEAM].muted
+    assert output.rooms[KITCHEN] == kitchen
+    reconcile(playback, output)
+    assert playback.active == {BEAM}
+    output.playing[BEAM] = TV
+    reconcile(playback, output, interrupt=True)
+    assert output.playing[BEAM] == TV
+
+
+@pytest.mark.parametrize("event", [
+    "already_tv", "expired", "changed_group", "mute", "member", "other_music", "stopped",
+    "paused", "unverified", "start_failed", "stream_down",
+])
+def test_volume_cannot_reclaim_other_playback(event, monkeypatch):
+    playback, output = playing_group()
+    clock = Mock(return_value=100)
+    monkeypatch.setattr("turntablestreamer.playback.time", Mock(monotonic=clock))
+    if event == "already_tv":
+        output.playing[BEAM] = TV
+    with monkeypatch.context() as patch:
+        if event == "unverified":
+            patch.setattr(output, "transport", Mock(side_effect=TimeoutError))
+        if event == "mute":
+            playback.adjust(BEAM, None, True)
+        else:
+            playback.adjust(KITCHEN if event == "member" else BEAM, 28, None)
+    if event == "expired":
+        clock.return_value += 4
+    if event == "changed_group":
+        output.group(KITCHEN, None)
+    if event == "paused":
+        paused = replace(output.transport(BEAM), state="PAUSED_PLAYBACK")
+        with monkeypatch.context() as patch:
+            patch.setattr(output, "transport", lambda uid: paused)
+            reconcile(playback, output)
+    if event == "stream_down":
+        reconcile(playback, output, ready=False)
+    new_source = "http://example.test/other.mp3" if event == "other_music" else TV
+    output.playing[BEAM] = new_source
+    if event == "start_failed":
+        monkeypatch.setattr(output, "start", Mock(side_effect=TimeoutError))
+    for _ in range(2):
+        reconcile(playback, output, desired=event != "stopped", interrupt=True)
+    assert output.playing[BEAM] == new_source
+    if event == "start_failed":
+        output.start.assert_called_once()
 
 
 def test_auto_skips_other_audio_and_stop_respects_ownership():

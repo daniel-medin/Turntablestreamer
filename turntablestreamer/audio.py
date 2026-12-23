@@ -30,6 +30,7 @@ class AudioEngine:
         self.task: asyncio.Task | None = None
         self.audio = AudioSettings()
         self.vinyl_eq = VinylEQ()
+        self.end_alert = True
         self.automatic = AutomaticSettings()
         self.capturing = False
         self.ready = False
@@ -40,8 +41,9 @@ class AudioEngine:
         self.simulated_input = True
 
     async def configure(self, audio: AudioSettings, automatic: AutomaticSettings,
-                        vinyl_eq: VinylEQ = VinylEQ()) -> None:
+                        vinyl_eq: VinylEQ = VinylEQ(), end_alert: bool = True) -> None:
         self.vinyl_eq = vinyl_eq
+        self.end_alert = end_alert
         if self.automatic != automatic:
             self.detector = SignalDetector()
         self.automatic = automatic
@@ -81,7 +83,7 @@ class AudioEngine:
         }
 
     async def _run(self) -> None:
-        from .tone import ToneControl
+        from .tone import EndAlert, ToneControl
 
         assert self.icecast is not None
         outputs = [(self.icecast, self.set_ready)]
@@ -95,6 +97,7 @@ class AudioEngine:
             failure = None
             try:
                 tone = ToneControl(self.audio.sample_rate)
+                alert = EndAlert(self.audio.sample_rate)
                 process = await asyncio.create_subprocess_exec(
                     *capture_command(self.audio), stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
@@ -111,9 +114,11 @@ class AudioEngine:
                     self.capturing = True
                     self.error = None
                     channels = self.meter.update(block, time.monotonic())
-                    self.detector.update(max(channel.rms for channel in channels),
-                                         frames / self.audio.sample_rate, self.automatic)
+                    level = max(channel.rms for channel in channels)
                     block = tone.process(block, self.vinyl_eq)
+                    block = alert.process(block, level, self.end_alert)
+                    self.detector.update(level, frames / self.audio.sample_rate, self.automatic,
+                                         hold=alert.pending)
                     for queue in queues:
                         if queue.full():
                             queue.get_nowait()

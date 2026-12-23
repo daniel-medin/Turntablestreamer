@@ -62,6 +62,7 @@ SpeakerId = Annotated[str, Field(min_length=1, max_length=80)]
 class Settings(SettingsModel):
     audio: AudioSettings = AudioSettings()
     vinyl_eq: VinylEQ = VinylEQ()
+    end_alert: bool = True
     automatic: AutomaticSettings = AutomaticSettings()
     selected: tuple[SpeakerId, ...] = Field(default=(), max_length=32)
     selected_airplay: tuple[SpeakerId, ...] = Field(default=(), max_length=32)

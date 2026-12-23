@@ -305,6 +305,10 @@ function paint() {
     segments.forEach((bar, i) => bar.classList.toggle("on", i < count));
   });
   const sonos = byId("sonos-play");
+  const alertButton = byId("end-alert");
+  alertButton.hidden = typeof settings.end_alert !== "boolean";
+  alertButton.setAttribute("aria-pressed", String(settings.end_alert));
+  byId("alert-state").textContent = settings.end_alert ? "På" : "Av";
   sonos.disabled = !settings.selected.length && !status.desired;
   sonos.textContent = status.desired ? "Stoppa streaming" : "Starta Sonos";
   const blocked = ["Sonos is already in use", "Playback changed on Sonos", "Paused on Sonos"];
@@ -393,6 +397,7 @@ function audioFailed() {
 
 byId("sonos-play").addEventListener("click", () => change("playback", "POST", { start: !state.status.desired }));
 byId("resume").addEventListener("click", () => change("playback", "POST", { start: true }));
+byId("end-alert").addEventListener("click", () => change("end-alert", "PUT", { enabled: !state.settings.end_alert }));
 byId("tv-play").addEventListener("click", () => {
   message();
   if (playingTV) {

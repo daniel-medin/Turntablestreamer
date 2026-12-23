@@ -320,6 +320,8 @@ function updateSettingsSummary() {
   const { audio, automatic } = state.settings;
   byId("auto").checked = automatic.enabled;
   byId("auto").disabled = !connected;
+  byId("end-alert").checked = state.settings.end_alert;
+  byId("end-alert").disabled = !connected;
   byId("format").textContent = units.format(audio.sample_rate / 1000) + " kHz · " +
     audio.bit_depth + " bit · Stereo · MP3 " + audio.bitrate + " kbps";
   if (!formLoaded) populateSettings();
@@ -415,6 +417,8 @@ byId("discover").addEventListener("click", () => void runAction(async () => {
 }, byId("discover")));
 byId("auto").addEventListener("change", () => void runAction(() =>
   api("/api/automatic", "PUT", { start: byId("auto").checked }), byId("auto")));
+byId("end-alert").addEventListener("change", () => void runAction(() =>
+  api("/api/end-alert", "PUT", { enabled: byId("end-alert").checked }), byId("end-alert")));
 byId("refresh-logs").addEventListener("click", () => void diagnostics().catch((error) => report(error.message)));
 byId("wifi-connect").addEventListener("click", () => void runAction(async () => {
   const profile = byId("wifi-profile").value;

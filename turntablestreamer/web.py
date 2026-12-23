@@ -40,6 +40,10 @@ class PlaybackCommand(SettingsModel):
     start: bool
 
 
+class EndAlertControl(SettingsModel):
+    enabled: bool = Field(strict=True)
+
+
 class SpeakerControl(SettingsModel):
     volume: Annotated[int, Field(ge=0, le=100)] | None = None
     mute: bool | None = None
@@ -168,6 +172,12 @@ def create_app(appliance: Appliance, maintenance: Path | None = None) -> FastAPI
         async with appliance.lock:
             return (await appliance.update(vinyl_eq=body)).vinyl_eq
 
+    @app.put("/api/end-alert")
+    async def end_alert(body: EndAlertControl):
+        async with appliance.lock:
+            await appliance.update(end_alert=body.enabled)
+            return body
+
     @app.put("/api/automatic")
     async def automatic(body: PlaybackCommand):
         async with appliance.lock:
@@ -218,10 +228,12 @@ def create_app(appliance: Appliance, maintenance: Path | None = None) -> FastAPI
     async def adjust(room_id: SpeakerId, body: SpeakerControl):
         async with appliance.lock:
             try:
-                room = await asyncio.to_thread(appliance.output.adjust, room_id, body.volume, body.mute)
+                room = await asyncio.to_thread(appliance.playback.adjust, room_id, body.volume, body.mute)
             except OUTPUT_ERRORS as exc:
                 raise output_failure(exc) from exc
             appliance.rooms[room.id] = room
+            if body.volume is not None and room_id in appliance.playback.active:
+                asyncio.get_running_loop().call_later(0.35, appliance.wake.set)
             return room
 
     @app.put("/api/speakers/{room_id}/group", status_code=202)

@@ -49,6 +49,12 @@ button:focus { outline: 4px solid var(--amber); outline-offset: 4px; }
 .hint { color: var(--muted); font-size: 21px; }
 #group-hint { margin-top: 6px; }
 #volume-panel { margin-top: 24px; }
+#end-alert {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  margin-top: 20px; font-size: 24px; text-align: left;
+}
+#alert-state { color: var(--muted); }
+#end-alert[aria-pressed="true"] #alert-state { color: var(--green); }
 #volumes { display: grid; gap: 14px; margin-top: 18px; }
 .volume {
   display: grid; grid-template-columns: minmax(0, 1fr) 1.4fr 98px;

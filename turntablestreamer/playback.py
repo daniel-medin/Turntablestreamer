@@ -1,9 +1,18 @@
 import logging
+import time
 from collections import Counter
+from dataclasses import dataclass
 
 from .speakers import IDLE, NETWORK_ERRORS, OUTPUT_ERRORS, Room, SpeakerError, SpeakerOutput, stream_key
 
 LOG = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _VolumeChange:
+    coordinator: str
+    members: frozenset[str]
+    expires: float
 
 
 class Playback:
@@ -16,9 +25,29 @@ class Playback:
         self.relinquished: set[str] = set()
         self.active: set[str] = set()
         self.notes: dict[str, str] = {}
+        self._volume_change: _VolumeChange | None = None
 
     def new_session(self) -> None:
         self.relinquished.clear()
+        self._volume_change = None
+
+    def adjust(self, room_id: str, volume: int | None, mute: bool | None) -> Room:
+        # A TV can take over a soundbar as soon as its volume changes. Only
+        # recover if this exact group was playing our stream before the write.
+        playing = None
+        if volume is not None and mute is None and room_id in self.active and room_id in self.owned:
+            try:
+                current = self.output.transport(room_id)
+                if (current.state == "PLAYING"
+                        and stream_key(current.uri) == stream_key(self.owned[room_id])):
+                    playing = current.members
+            except OUTPUT_ERRORS:
+                # Volume control should still work if we cannot verify the source.
+                pass
+        room = self.output.adjust(room_id, volume, mute)
+        if playing and room.coordinator == room_id:
+            self._volume_change = _VolumeChange(room_id, playing, time.monotonic() + 3)
+        return room
 
     def reconcile(self, rooms: dict[str, Room], selected: tuple[str, ...],
                   *, desired: bool, ready: bool, interrupt: bool, resume: bool = False) -> None:
@@ -40,6 +69,7 @@ class Playback:
         for coordinator in self.owned.keys() - targets:
             self._stop(coordinator)
         if not ready:
+            self._volume_change = None
             return
         # Preserve the playing stream. On a fresh start prefer a pre-existing
         # group, then the user's selection order.
@@ -75,6 +105,7 @@ class Playback:
             del self.joined[room_id]
 
     def _stop(self, coordinator: str) -> None:
+        self._volume_change = None
         try:
             self.output.stop(coordinator, self.owned[coordinator])
         except SpeakerError:
@@ -92,9 +123,24 @@ class Playback:
         expected = stream_key(current.stream_uri)
         previous = self.owned.get(coordinator)
         now = stream_key(current.uri)
+        change = self._volume_change
+        if change and change.coordinator == coordinator and (
+                time.monotonic() > change.expires or current.members != change.members
+                or current.state != "PLAYING" or current.members.isdisjoint(selected)):
+            self._volume_change = change = None
         if previous is not None and now != stream_key(previous) and now != expected:
             self.owned.pop(coordinator)
             self.relinquished.add(coordinator)
+            if change and change.coordinator == coordinator:
+                self._volume_change = None
+                if current.uri.startswith("x-sonos-htastream:"):
+                    # Consume the exception before starting. Never fight a second
+                    # TV switch or keep retrying if this command fails.
+                    self.output.start(coordinator, current.stream_uri)
+                    self.owned[coordinator] = current.stream_uri
+                    self.relinquished.discard(coordinator)
+                    LOG.info("Resumed vinyl after TV input took over during volume adjustment")
+                    return
         # A selected member targets its whole group. Discovery can lag a regroup.
         if current.members.isdisjoint(selected):
             self.notes[coordinator] = "Sonos group changed"

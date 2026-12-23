@@ -110,6 +110,21 @@ def test_added_room_can_be_deselected_without_stopping_the_record(tmp_path):
         assert state()["status"]["active"] == ["sim-living"]
 
 
+def test_end_alert_defaults_on_and_persists_independently(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    store.path.write_text('{"selected": ["sim-living"]}')
+    with make_client(store) as client:
+        before = client.get("/api/state").json()["settings"]
+        assert before["end_alert"] is True
+        for invalid in ({"enabled": 1}, {"enabled": False, "selected": []}):
+            assert client.put("/api/end-alert", json=invalid, headers=HEADERS).status_code == 422
+        body = {"enabled": False}
+        assert client.put("/api/end-alert", json=body, headers=HEADERS).json() == body
+        assert client.get("/api/state").json()["settings"] == before | {"end_alert": False}
+    with make_client(store) as client:
+        assert not client.get("/api/state").json()["settings"]["end_alert"]
+
+
 def test_vinyl_eq_is_scoped_validated_and_persistent(tmp_path):
     store = SettingsStore(tmp_path / "settings.json")
     eq = {"enabled": True, "gains_db": [-12, 1, 2.5, 12]}
